@@ -13,22 +13,24 @@
   },
   "drifted_files": [],
   "evaluated_source_hashes": {
-    "backend/pi_event_bus/api.py": "0dbc806fe6cc352dbfcdd1c3b56198a32bf1d8cdb9937fc97ffe050cc667daeb",
-    "backend/pi_event_bus/benchmark_provenance.py": "16c7d1ca82ddda4e0a2398e1fecaba0d5b15169beb8212655876a02317f72760",
-    "backend/pi_event_bus/bus_runtime.py": "a09131d91bdd65efc4cf01c421b035f3b1fc41f32516251f7f07828840cf3727",
-    "backend/pi_event_bus/config.py": "76d2b01bb178c8f6f6c1027b66ff9c6d05d5124ed1158868daaa9e6a0b77e136",
+    "backend/pi_event_bus/api.py": "d6e11d53833b8df1caf0b71b32c384f2c0446806e77306298eabc27b52a8f17a",
+    "backend/pi_event_bus/benchmark_provenance.py": "8dbf1e713efea5f03c2d9180e1ff9065455644329639f0e31c57f8a545044387",
+    "backend/pi_event_bus/bus_runtime.py": "aa7cfa0a782ae69c909a04ecf8c96732daa971eb78217148fdf66df7892a7085",
+    "backend/pi_event_bus/config.py": "6df3f8d52a29ad894d1878f389700128e2cc7ee931b4937a0003826338308fd1",
     "backend/pi_event_bus/errors.py": "646f776e504dbfc252d72dba4db789c5e3c4614e5507187a12d27ba40f6140e8",
-    "backend/pi_event_bus/lab_simulator.py": "f517eb76fc84b7aa5d0c0fc7952a91b56e0b7f9dd08863702863d0fe2b423b22",
+    "backend/pi_event_bus/lab_simulator.py": "f0be012de7b47244694965f07962bda2f9a8f3f166cc3c0ed81ecaa3ea6d24ad",
     "backend/pi_event_bus/presets.py": "0711cc066d8c019948c516249436aee29958df4b9e62d38e250dabbbec5a47be",
-    "backend/pi_event_bus/security.py": "7ebd9552deab540654cc9d8f5d77cf65f234822580c971f2ead5d930e617f055",
+    "backend/pi_event_bus/security.py": "4339983a66488a9bfb902e6606a34dd87a9195e1f2bbea2c7cca136b16a8c52e",
     "backend/pi_event_bus/service.py": "9fca62abf91ef9a8d610ddecb17b0d29490f9e35ab15c6bad3e524ef952eac01",
-    "backend/pi_event_bus/spec_yaml.py": "d393600e74d4f2b97acf6aec7cf2f1df8a0b243947a9ebd978258d9e783e64e0",
-    "backend/pi_event_bus/upstream_bridge.py": "58d32537dab6cc656a018044eace26d70b090921f3745b91325beccba51a76b9"
+    "backend/pi_event_bus/spec_yaml.py": "e12cedd6d72e4124c55a3a770af0a09b76f98b098d44aaf5097ac1bebb24d07d",
+    "backend/pi_event_bus/upstream_bridge.py": "8d5b24f04dcf80fc72e3b82c4e6e716d4d218a2d137590d5a5c1c29771b152dc",
+    "backend/pyproject.toml": "1a68cf336274db7e6c35f4cc79ebb2221111107419ab837067f09c81138dcbd2",
+    "benchmarks/run_sealed_benchmarks.py": "c2337eab359334193ad2df3b54452b583ac19244c027d46b06ac35e6cd6e5145"
   },
-  "generated_at_utc": "2026-12-09T04:14:34.451716+00:00",
+  "generated_at_utc": "2026-12-09T08:17:18.376924+00:00",
   "overall_pass": true,
   "provenance": {
-    "metrics_sha256": "f9ec3ddb14b84d9fb434308fc0348fba28216e82038ff9d4bdf10a36b3d6af06",
+    "metrics_sha256": "09bd9704f21b041a9f236678a3d1dea03abc199e934a9bc0ae5283be0c29f589",
     "sealed_dataset_bytes": 968098,
     "sealed_dataset_count": 347,
     "sealed_manifest_sha256": "060a5fc08559718a0e8323a2aefc5fd24b6c207d6e93d1cd2c15279690b7b2fe",
@@ -50,10 +52,10 @@
     "jsontestsuite_y_passed": 93,
     "jsontestsuite_y_total": 95,
     "telemetry_events_replayed": 240,
-    "telemetry_guard_total_ms": 9.722,
-    "telemetry_p95_latency_ms": 0.041,
-    "telemetry_upstream_p95_ms": 0.021,
-    "telemetry_upstream_total_ms": 24.257,
+    "telemetry_guard_total_ms": 17.764,
+    "telemetry_p95_latency_ms": 0.074,
+    "telemetry_upstream_p95_ms": 0.022,
+    "telemetry_upstream_total_ms": 21.68,
     "unsafe_yaml_rejected": true
   },
   "tier2_pi4b_faults": {
@@ -98,7 +100,7 @@
         "upstream_crashes": 0,
         "upstream_critical_pct": 100.0,
         "upstream_peak_ram_mb": 1447.0,
-        "upstream_status": "PASSED"
+        "upstream_status": "VULNERABLE"
       },
       {
         "guard_blocked_malicious": 0,
@@ -182,7 +184,7 @@
   "tier3_wal_and_redaction": {
     "dos_checks_blocked": 10,
     "dos_checks_total": 10,
-    "dos_p95_ms": 0.05,
+    "dos_p95_ms": 0.06,
     "redaction_benign_false_positives": 0,
     "redaction_benign_fpr_pct": 0.0,
     "redaction_benign_total": 18,

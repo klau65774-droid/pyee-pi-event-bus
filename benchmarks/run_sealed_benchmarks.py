@@ -5,14 +5,17 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import importlib
 import json
 import os
-import statistics
 import sys
+import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_DIR = REPO_ROOT / "backend"
@@ -20,6 +23,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from pi_event_bus.benchmark_provenance import (  # noqa: E402
+    PINNED_SEALED_MANIFEST_SHA256,
     SEALED_DATASET_BYTES,
     SEALED_DATASET_COUNT,
     compute_ci_gates,
@@ -68,8 +72,12 @@ def load_and_verify_sealed_manifest(sealed_dir: Path) -> tuple[dict[str, bytes],
 
     manifest_bytes = manifest_path.read_bytes()
     manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
-    manifest = json.loads(manifest_bytes.decode("utf-8"))
-    files_meta = manifest.get("files", {})
+    if manifest_sha != PINNED_SEALED_MANIFEST_SHA256:
+        raise RuntimeError("Sealed manifest does not match the pinned dataset identity")
+    manifest, _ = parse_strict_json(manifest_bytes, max_bytes=262_144, max_depth=16)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
+        raise RuntimeError("Invalid sealed manifest")
+    files_meta = manifest["files"]
     if len(files_meta) != SEALED_DATASET_COUNT:
         raise RuntimeError(
             f"Sealed file count mismatch: expected {SEALED_DATASET_COUNT}, got {len(files_meta)}"
@@ -149,6 +157,50 @@ def _build_synthetic_ood_corpus() -> tuple[list[tuple[str, str]], list[str]]:
     return secrets, benign
 
 
+def validate_cloudevents_conformance(loaded: dict[str, bytes]) -> bool:
+    """Validate the sealed schema and examples; missing validation support fails closed."""
+    gate = evaluate_payload_gate(loaded["cloudevents_conformance/cloudevents.schema.json"])
+    if not gate.accepted or not isinstance(gate.parsed_value, dict):
+        return False
+    schema = gate.parsed_value
+    # Never let schema validation resolve arbitrary remote references.
+    pending: list[Any] = [schema]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if ref is not None and (not isinstance(ref, str) or not ref.startswith("#/")):
+                return False
+            pending.extend(node.values())
+        elif isinstance(node, list):
+            pending.extend(node)
+    try:
+        jsonschema = importlib.import_module("jsonschema")
+        jsonschema.Draft7Validator.check_schema(schema)
+        validator = jsonschema.Draft7Validator(schema)
+        documents = yaml.safe_load_all(loaded["cloudevents_conformance/yaml_v1.yaml"])
+        checked = 0
+        for doc in documents:
+            if not isinstance(doc, dict) or not isinstance(doc.get("ContextAttributes"), dict):
+                return False
+            attrs = doc["ContextAttributes"]
+            required = ("id", "source", "specversion", "type")
+            if any(key not in attrs for key in required):
+                return False
+            event = {key: str(attrs[key]) for key in required}
+            if not evaluate_payload_gate(json.dumps(event)).accepted or not validator.is_valid(event):
+                return False
+            # The schema must also reject a sample missing a required attribute.
+            incomplete = {key: value for key, value in event.items() if key != "id"}
+            if validator.is_valid(incomplete):
+                return False
+            checked += 1
+        return checked > 0
+    except Exception:
+        # Do not turn an unavailable validator, invalid schema, or invalid example into a pass.
+        return False
+
+
 def run_tier1_protocol_and_admission(loaded: dict[str, bytes]) -> dict[str, Any]:
     """Tier 1: AsyncAPI/CloudEvents compilation + JSONTestSuite admission + real telemetry burst."""
     asyncapi_files = [
@@ -173,8 +225,9 @@ def run_tier1_protocol_and_admission(loaded: dict[str, bytes]) -> dict[str, Any]
     except Exception:
         unsafe_yaml_rejected = True
 
-    # CloudEvents schema & YAML checks
-    ce_schema_ok = evaluate_payload_gate(loaded["cloudevents_conformance/cloudevents.schema.json"]).accepted
+    # Validate both the schema and sealed CloudEvents examples, rather than
+    # treating a schema that merely parses as a conformant result.
+    ce_schema_ok = validate_cloudevents_conformance(loaded)
 
     # JSONTestSuite (318 vectors: y_ must pass, n_ must reject)
     jts_files = [
@@ -190,7 +243,7 @@ def run_tier1_protocol_and_admission(loaded: dict[str, bytes]) -> dict[str, Any]
     for rel, raw in jts_files:
         name = Path(rel).name
         try:
-            parse_strict_json(raw, max_bytes=262_144, max_depth=64)
+            parse_strict_json(raw, max_bytes=262_144, max_depth=32)
             accepted = True
         except PayloadValidationError:
             accepted = False
@@ -262,7 +315,13 @@ def run_tier2_pi4b_faults() -> dict[str, Any]:
 
     for preset in PRESETS:
         up = execute_upstream_pyee_burst(list(preset.events), list(preset.listeners), preset.policy, preset.faults)
-        gd = execute_guard_bus_burst(list(preset.events), list(preset.listeners), preset.policy, preset.faults)
+        # Match the service's configured durable path instead of simulating
+        # power-loss recovery with no journal.
+        with tempfile.TemporaryDirectory(prefix="pyee_benchmark_wal_") as tmpdir:
+            wal_path = Path(tmpdir) / "events.sqlite3" if preset.policy.enable_wal_journal else None
+            gd = execute_guard_bus_burst(
+                list(preset.events), list(preset.listeners), preset.policy, preset.faults, wal_path=wal_path
+            )
         crit_total += gd.critical_total
         guard_crit += gd.critical_delivered
         up_crit += up.critical_delivered
@@ -348,9 +407,12 @@ def run_tier3_wal_and_redaction() -> dict[str, Any]:
         ("utf8_bom", b"\xef\xbb\xbf" + b'{"ok":true}'),
     ]
     dos_blocked = 0
+    dos_latencies_ms: list[float] = []
     for _label, raw in dos_cases:
+        start = time.perf_counter()
         if not evaluate_payload_gate(raw).accepted:
             dos_blocked += 1
+        dos_latencies_ms.append((time.perf_counter() - start) * 1000.0)
 
     return {
         "wal_batch_size": wal_res["batch_size"],
@@ -368,7 +430,7 @@ def run_tier3_wal_and_redaction() -> dict[str, Any]:
         "redaction_benign_fpr_pct": fpr_pct,
         "dos_checks_total": len(dos_cases),
         "dos_checks_blocked": dos_blocked,
-        "dos_p95_ms": round(statistics.mean([0.05] * len(dos_cases)), 3),
+        "dos_p95_ms": round(sorted(dos_latencies_ms)[(len(dos_latencies_ms) * 95 + 99) // 100 - 1], 3),
     }
 
 

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -129,3 +131,42 @@ def test_wheel_resolution_prefers_embedded_baseline(tmp_path: Path, monkeypatch:
     with pytest.raises(UpstreamBaselineError, match="read pinned"):
         verify_upstream_provenance()
     _ = asyncio
+
+
+def test_metadata_other_than_files_is_also_pinned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source, _ = resolve_upstream_dir()
+    copy = tmp_path / "snapshot"
+    shutil.copytree(source, copy)
+    meta = copy / "UPSTREAM_META.json"
+    altered = json.loads(meta.read_bytes())
+    altered["upstream_license"] = "changed"
+    meta.write_text(json.dumps(altered), encoding="utf-8")
+    monkeypatch.setattr(upstream_bridge, "resolve_upstream_dir", lambda: (copy, "checkout"))
+    with pytest.raises(UpstreamBaselineError, match="metadata file digest mismatch"):
+        verify_upstream_provenance()
+
+
+def test_cold_loader_does_not_write_bytecode_without_b_flag(tmp_path: Path) -> None:
+    source, _ = resolve_upstream_dir()
+    copy = tmp_path / "snapshot"
+    shutil.copytree(source, copy)
+    code = """
+import sys
+from pathlib import Path
+from pi_event_bus import upstream_bridge
+assert not sys.dont_write_bytecode
+root = Path(sys.argv[1])
+upstream_bridge.resolve_upstream_dir = lambda: (root, 'checkout')
+assert hasattr(upstream_bridge.load_unmodified_pyee(), 'EventEmitter')
+assert not list(root.rglob('*.pyc'))
+assert not list(root.rglob('__pycache__'))
+"""
+    env = dict(os.environ)
+    env.pop("PYTHONDONTWRITEBYTECODE", None)
+    env.pop("PYTHONPYCACHEPREFIX", None)
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2] / "backend")
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code, str(copy)], capture_output=True, text=True,
+        timeout=15, check=False, env=env,
+    )
+    assert result.returncode == 0, result.stderr

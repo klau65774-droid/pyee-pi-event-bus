@@ -1,2 +1,3 @@
 backend/upstream_baseline/** text eol=lf
+backend/docs/openapi.json text eol=lf
 *.png binary

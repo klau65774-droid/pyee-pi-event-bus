@@ -56,6 +56,7 @@ export function App() {
   const inspectAbortRef = useRef<AbortController | null>(null);
   const labAbortRef = useRef<AbortController | null>(null);
   const secAbortRef = useRef<AbortController | null>(null);
+  const benchAbortRef = useRef<AbortController | null>(null);
 
   const handleToggleTheme = () => {
     setTheme((prev) => {
@@ -80,13 +81,13 @@ export function App() {
     setInspectError(null);
     try {
       const res = await runPresetInspect(presetId, ctrl.signal);
-      setInspectData(res);
+      if (!ctrl.signal.aborted) setInspectData(res);
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      if (!ctrl.signal.aborted && (err as Error).name !== "AbortError") {
         setInspectError((err as Error).message);
       }
     } finally {
-      setInspectLoading(false);
+      if (inspectAbortRef.current === ctrl) setInspectLoading(false);
     }
   }, []);
 
@@ -98,13 +99,13 @@ export function App() {
     setInspectError(null);
     try {
       const res = await runCustomInspect(payload, ctrl.signal);
-      setInspectData(res);
+      if (!ctrl.signal.aborted) setInspectData(res);
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      if (!ctrl.signal.aborted && (err as Error).name !== "AbortError") {
         setInspectError((err as Error).message);
       }
     } finally {
-      setInspectLoading(false);
+      if (inspectAbortRef.current === ctrl) setInspectLoading(false);
     }
   }, []);
 
@@ -116,13 +117,13 @@ export function App() {
     setLabError(null);
     try {
       const res = await runLabSimulate(payload, ctrl.signal);
-      setLabData(res);
+      if (!ctrl.signal.aborted) setLabData(res);
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      if (!ctrl.signal.aborted && (err as Error).name !== "AbortError") {
         setLabError((err as Error).message);
       }
     } finally {
-      setLabLoading(false);
+      if (labAbortRef.current === ctrl) setLabLoading(false);
     }
   }, []);
 
@@ -134,13 +135,31 @@ export function App() {
     setSecError(null);
     try {
       const res = await runSecurityAudit(payload, ctrl.signal);
-      setSecData(res);
+      if (!ctrl.signal.aborted) setSecData(res);
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      if (!ctrl.signal.aborted && (err as Error).name !== "AbortError") {
         setSecError((err as Error).message);
       }
     } finally {
-      setSecLoading(false);
+      if (secAbortRef.current === ctrl) setSecLoading(false);
+    }
+  }, []);
+
+  const handleBenchmarks = useCallback(async () => {
+    benchAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    benchAbortRef.current = ctrl;
+    setBenchLoading(true);
+    setBenchError(null);
+    try {
+      const res = await fetchBenchmarks(ctrl.signal);
+      if (!ctrl.signal.aborted) setBenchData(res);
+    } catch (err) {
+      if (!ctrl.signal.aborted && (err as Error).name !== "AbortError") {
+        setBenchError((err as Error).message);
+      }
+    } finally {
+      if (benchAbortRef.current === ctrl) setBenchLoading(false);
     }
   }, []);
 
@@ -149,6 +168,7 @@ export function App() {
     fetchMeta(ctrl.signal).then(setMeta).catch(() => {});
     fetchPresets(ctrl.signal)
       .then((res) => {
+        if (ctrl.signal.aborted) return;
         setPresets(res.presets);
         const initialId = res.presets[1]?.preset_id ?? res.presets[0]?.preset_id;
         if (initialId) {
@@ -156,7 +176,7 @@ export function App() {
         }
       })
       .catch((err) => {
-        if ((err as Error).name !== "AbortError") {
+        if (!ctrl.signal.aborted && (err as Error).name !== "AbortError") {
           setInspectError((err as Error).message);
         }
       });
@@ -164,29 +184,26 @@ export function App() {
   }, [loadPresetInspect]);
 
   useEffect(() => {
-    if (activeTab === "lab" && !labData && !labLoading) {
+    if (activeTab === "lab" && !labData && !labLoading && !labError) {
       void handleLabSimulate({});
-    } else if (activeTab === "security" && !secData && !secLoading) {
+    } else if (activeTab === "security" && !secData && !secLoading && !secError) {
       void handleSecurityAudit({
         payload_text: '{"topic":"ai.vision","frame":42,"ok":true}',
         log_text: buildDemoSecretLog(),
-        idempotency_key: "audit-console-01",
-        record_replay: true,
+        idempotency_key: null,
+        record_replay: false,
       });
-    } else if (activeTab === "benchmarks" && !benchData && !benchLoading) {
-      const ctrl = new AbortController();
-      setBenchLoading(true);
-      setBenchError(null);
-      fetchBenchmarks(ctrl.signal)
-        .then(setBenchData)
-        .catch((err) => {
-          if ((err as Error).name !== "AbortError") {
-            setBenchError((err as Error).message);
-          }
-        })
-        .finally(() => setBenchLoading(false));
+    } else if (activeTab === "benchmarks" && !benchData && !benchLoading && !benchError) {
+      void handleBenchmarks();
     }
-  }, [activeTab, benchData, benchLoading, handleLabSimulate, handleSecurityAudit, labData, labLoading, secData, secLoading]);
+  }, [activeTab, benchData, benchLoading, benchError, handleBenchmarks, handleLabSimulate, handleSecurityAudit, labData, labLoading, labError, secData, secLoading, secError]);
+
+  useEffect(() => () => {
+    inspectAbortRef.current?.abort();
+    labAbortRef.current?.abort();
+    secAbortRef.current?.abort();
+    benchAbortRef.current?.abort();
+  }, []);
 
   return (
     <div className="app-shell">
@@ -232,7 +249,7 @@ export function App() {
         )}
 
         {activeTab === "benchmarks" && (
-          <BenchmarksTab data={benchData} loading={benchLoading} error={benchError} />
+          <BenchmarksTab data={benchData} loading={benchLoading} error={benchError} onRetry={() => void handleBenchmarks()} />
         )}
 
         <footer className="footer-note">

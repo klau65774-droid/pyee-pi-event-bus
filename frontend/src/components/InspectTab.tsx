@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAnimatedNumber } from "../hooks/useAnimatedNumber";
 import type { InspectResponse, PresetItem } from "../types/api";
+import { numberOr } from "../utils/numbers";
 
 interface InspectTabProps {
   presets: PresetItem[];
@@ -72,8 +73,8 @@ export function InspectTab({
         enable_wal_journal: false,
       },
       faults: {
-        ambient_temp_c: Number(customTemp) || 55,
-        baseline_ai_ram_mb: Number(customRam) || 1200,
+        ambient_temp_c: numberOr(customTemp, 55),
+        baseline_ai_ram_mb: numberOr(customRam, 1200),
       },
     });
   };
@@ -83,23 +84,23 @@ export function InspectTab({
       <section className="kpi-grid" aria-label="Hardened event bus metrics">
         <div className="kpi-card">
           <div className="kpi-label">Critical delivery</div>
-          <div className="kpi-value tabular">{critPct.toFixed(1)}%</div>
-          <div className="kpi-sub">Upstream: {result ? `${result.upstream.critical_delivery_pct.toFixed(1)}%` : "0.0%"}</div>
+          <div className="kpi-value tabular">{result ? `${critPct.toFixed(1)}%` : "N/A"}</div>
+          <div className="kpi-sub">Upstream: {result ? `${result.upstream.critical_delivery_pct.toFixed(1)}%` : "N/A"}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Peak AI RAM</div>
-          <div className="kpi-value tabular">{Math.round(peakRam).toLocaleString()} MB</div>
+          <div className="kpi-value tabular">{result ? `${Math.round(peakRam).toLocaleString()} MB` : "N/A"}</div>
           <div className="kpi-sub">Cap: 2,560 MB (Pi 4B 4 GB)</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Secrets redacted</div>
-          <div className="kpi-value tabular">{Math.round(redactedCount)}</div>
-          <div className="kpi-sub">Upstream leaked: {result?.upstream.secrets_leaked ?? 0}</div>
+          <div className="kpi-value tabular">{result ? Math.round(redactedCount) : "N/A"}</div>
+          <div className="kpi-sub">Upstream leaked: {result?.upstream.secrets_leaked ?? "N/A"}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Listeners quarantined</div>
-          <div className="kpi-value tabular">{Math.round(quarantined)}</div>
-          <div className="kpi-sub">Crashes prevented: {result?.comparison.crashes_prevented ?? 0}</div>
+          <div className="kpi-value tabular">{result ? Math.round(quarantined) : "N/A"}</div>
+          <div className="kpi-sub">Crashes prevented: {result?.comparison.crashes_prevented ?? "N/A"}</div>
         </div>
       </section>
 

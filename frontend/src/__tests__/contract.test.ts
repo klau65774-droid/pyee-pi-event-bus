@@ -132,4 +132,13 @@ describe("Locked Backend OpenAPI Contract", () => {
       validateSecurityAuditResponse({ ...sec, payload_gate: { ...sec.payload_gate, accepted: "true" } })
     ).toThrow();
   });
+
+  it("rejects missing nested values consumed by the lab and security views", () => {
+    const lab = validateLabSimulateResponse(schemaSample("LabSimulateResponse"));
+    expect(() => validateLabSimulateResponse({
+      ...lab, wal_journal: { ...lab.wal_journal, guard_wal: { ...lab.wal_journal.guard_wal, clean_fingerprint: undefined } },
+    })).toThrow(/clean_fingerprint/);
+    const sec = validateSecurityAuditResponse(schemaSample("SecurityAuditResponse"));
+    expect(() => validateSecurityAuditResponse({ ...sec, redaction: { ...sec.redaction, classes_hit: null } })).toThrow(/classes_hit/);
+  });
 });

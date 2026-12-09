@@ -59,11 +59,11 @@ All evaluations run deterministically on local CPU against **347** sealed extern
 | :--- | :--- | :--- | :--- |
 | **Tier 1: AsyncAPI v2/v3 Specs (`asyncapi/spec`)** | `0/19` supported | **`19/19`** compiled (`!!python/` rejected) | `PASS` |
 | **Tier 1: `nst/JSONTestSuite` (`318` vectors)** | Naive pass-through | **`188/188`** invalid `n_*` rejected (`0` false accepts) | `PASS` |
-| **Tier 1: Telemetry CSV Burst (`240` rows)** | `0.021 ms` P95 (`24.257 ms` total) | **`0.041 ms` P95 (`9.722 ms` total)** | `PASS` |
+| **Tier 1: Telemetry CSV Burst (`240` rows)** | `0.022 ms` P95 (`21.68 ms` total) | **`0.074 ms` P95 (`17.764 ms` total)** | `PASS` |
 | **Tier 2: Pi 4B 8-Preset Fault Matrix** | `60.0%` critical (`9/15`), `1` OOM, `5` crashes | **`100.0%` critical (`15/15`), `0` OOM, `0` crashes** | `PASS` |
 | **Tier 3: SQLite WAL `synchronous=FULL` Recovery** | `37.5%` survival | **`100.0%` recovery (`20/20`), `100%` parity** | `PASS` |
 | **Tier 3: 15-Class OOD Redaction + `18` Decoys** | `0%` redacted (leaks raw tokens) | **`100.0%` recall (`15/15`), `0.0%` benign FPR (`0/18`)** | `PASS` |
-| **Tier 3: Adversarial DoS & Admission Budgets** | Unbounded | **`10/10` blocked** (`0.05 ms` P95) | `PASS` |
+| **Tier 3: Adversarial DoS & Admission Budgets** | Unbounded | **`10/10` blocked** (`0.06 ms` P95) | `PASS` |
 
 ---
 

@@ -23,6 +23,7 @@ _PINNED_REPO = "https://github.com/jfhbrook/pyee"
 _PINNED_FILE_COUNT = 20
 _PINNED_TOTAL_BYTES = 89036
 _PINNED_META_SHA256 = "75c50edbe481e417f0a3f2eec390739103d8caec82cf307d9d1c757cbf15a9b0"
+_PINNED_META_FILE_SHA256 = "172163b5c9472832c98e699a4298b90555e0315b1f7728be72e0bdbcdc54db48"
 _ISOLATED_PREFIX = "_unmodified_pyee_baseline"
 _LOAD_LOCK = threading.Lock()
 
@@ -75,7 +76,10 @@ def verify_upstream_provenance() -> UpstreamProvenance:
     if list(root.rglob("*.pyc")) or list(root.rglob("__pycache__")):
         raise UpstreamBaselineError("Bytecode artifacts found inside immutable upstream_baseline")
 
-    raw_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_bytes = meta_path.read_bytes()
+    if hashlib.sha256(meta_bytes).hexdigest() != _PINNED_META_FILE_SHA256:
+        raise UpstreamBaselineError("Upstream metadata file digest mismatch")
+    raw_meta = json.loads(meta_bytes.decode("utf-8"))
     files_meta = raw_meta.get("files")
     if not isinstance(files_meta, dict) or len(files_meta) != _PINNED_FILE_COUNT:
         raise UpstreamBaselineError("Upstream file manifest count mismatch")
@@ -149,11 +153,18 @@ def _load_isolated_submodule(name: str, file_path: Path, is_package: bool = Fals
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     try:
+        if is_package:
+            # Preload the package's dependency with our source loader. Otherwise
+            # executing __init__ invokes Python's default importer, which can
+            # write a bytecode cache into the immutable upstream directory.
+            module.__dict__["base"] = _load_isolated_submodule(f"{name}.base", file_path.parent / "base.py")
         src = _rewrite_pyee_imports(file_path.read_text(encoding="utf-8"))
         code = compile(src, str(file_path), "exec", dont_inherit=True)
         exec(code, module.__dict__)  # noqa: S102
     except Exception:
         sys.modules.pop(name, None)
+        if is_package:
+            sys.modules.pop(f"{name}.base", None)
         raise
     return module
 

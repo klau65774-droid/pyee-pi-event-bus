@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { BenchmarksTab } from "../components/BenchmarksTab";
+import { InspectTab } from "../components/InspectTab";
+import { LabTab } from "../components/LabTab";
 
 const META_FIXTURE = {
   service: "pyee-pi-event-bus",
@@ -197,5 +200,100 @@ describe("Apple HIG Console", () => {
 
     fireEvent.keyDown(screen.getByRole("tablist"), { key: "ArrowRight" });
     expect(screen.getByRole("tab", { name: "Lab" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it.each([
+    ["Lab", "/lab/simulate"],
+    ["Security", "/security/audit"],
+    ["Benchmarks", "/benchmarks"],
+  ])("does not retry a failed %s request without operator action", async (tab, endpoint) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(endpoint)) throw new Error("service unavailable");
+      const payload = url.endsWith("/meta") ? META_FIXTURE : url.endsWith("/presets") ? PRESET_LIST_FIXTURE : INSPECT_FIXTURE;
+      return new Response(JSON.stringify(payload), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: tab }));
+    await screen.findByText("service unavailable", { exact: false });
+    fireEvent.click(screen.getByRole("tab", { name: "Inspect" }));
+    fireEvent.click(screen.getByRole("tab", { name: tab }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith(endpoint))).toHaveLength(1);
+    if (tab === "Benchmarks") {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith(endpoint))).toHaveLength(2));
+    }
+  });
+
+  it("leaves automatic security preview out of the replay ledger", async () => {
+    const requests: Record<string, unknown>[] = [];
+    const securityResponse = {
+      payload_gate: { accepted: true, reason: "Accepted", rejected_rule: null, byte_length: 1, max_depth: 1, injection_detected: false },
+      replay_fence: { status: "skipped", recorded: false },
+      redaction: { supported_classes: [], redacted_text: "clean", redacted_count: 0, classes_hit: [], spans: [] },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      let payload: unknown = url.endsWith("/meta") ? META_FIXTURE : url.endsWith("/presets") ? PRESET_LIST_FIXTURE : INSPECT_FIXTURE;
+      if (url.endsWith("/security/audit")) {
+        requests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        payload = securityResponse;
+      }
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: "Security" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({ idempotency_key: null, record_replay: false });
+    const key = screen.getByLabelText("Audit sandbox idempotency key (optional)");
+    expect(key).toHaveValue("");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run security audit" })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Event JSON / raw admission payload"), { target: { value: '{"changed":true}' } });
+    fireEvent.click(screen.getByRole("button", { name: "Run security audit" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]).toMatchObject({ payload_text: '{"changed":true}', idempotency_key: null, record_replay: false });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run security audit" })).toBeEnabled());
+    fireEvent.change(key, { target: { value: "replay-case" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run security audit" }));
+    await waitFor(() => expect(requests).toHaveLength(3));
+    expect(requests[2]).toMatchObject({ idempotency_key: "replay-case", record_replay: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run security audit" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Reset clean sample" }));
+    await waitFor(() => expect(requests).toHaveLength(4));
+    expect(requests[3]).toMatchObject({ idempotency_key: null, record_replay: false });
+    expect(key).toHaveValue("");
+  });
+
+  it("preserves zero values in custom and lab simulations", () => {
+    const custom = vi.fn();
+    const { unmount } = render(<InspectTab presets={[]} selectedPresetId="" onSelectPreset={vi.fn()} onRunCustom={custom} result={null} loading={false} error={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Custom burst" }));
+    fireEvent.change(screen.getByLabelText("SoC temp (C)"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Baseline AI RAM (MB)"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run custom burst" }));
+    expect(custom).toHaveBeenCalledWith(expect.objectContaining({ faults: { ambient_temp_c: 0, baseline_ai_ram_mb: 0 } }));
+    unmount();
+    const simulate = vi.fn();
+    render(<LabTab data={null} loading={false} error={null} onSimulate={simulate} />);
+    fireEvent.change(screen.getByLabelText("Start SoC temp (C)"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run 2-Axis simulation" }));
+    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ burst: expect.objectContaining({ start_temp_c: 0 }) }));
+  });
+
+  it("shows unavailable benchmark data as N/A, including gates and parity", () => {
+    render(<BenchmarksTab data={{
+      schema_version: "1.0.0", verification_status: "stale", overall_pass: true,
+      drifted_files: [], ci_gates: { gate_one: false }, provenance: { sealed_dataset_count: 0 },
+      tier1_protocol_and_admission: { jsontestsuite_false_accepts: 123 }, tier2_pi4b_faults: {},
+      tier3_wal_and_redaction: { redaction_benign_fpr_pct: 0, wal_clean_parity_match: false },
+    }} loading={false} error={null} onRetry={vi.fn()} />);
+    expect(screen.getByText("STALE")).toBeInTheDocument();
+    expect(screen.getByText("FAIL-CLOSED")).toBeInTheDocument();
+    expect(screen.getByText("Benign FPR: N/A")).toBeInTheDocument();
+    expect(screen.queryByText("123")).not.toBeInTheDocument();
+    expect(screen.queryByText("Mismatch")).not.toBeInTheDocument();
+    expect(screen.getAllByText("N/A").length).toBeGreaterThan(3);
   });
 });

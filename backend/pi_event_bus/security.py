@@ -52,9 +52,15 @@ _PICKLE_OPCODES = (
 _INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"ignore\s+(?:all\s+)?previous\s+instructions", re.IGNORECASE),
     re.compile(r"<\|im_(?:start|end)\|>", re.IGNORECASE),
-    re.compile(r"(?:^|\n)\s*system\s*:\s*override\b", re.IGNORECASE),
+    re.compile(r"(?:^|\n)[ \t]*system\s*:\s*override\b", re.IGNORECASE),
     re.compile(r"\bexfiltrate\s+(?:secrets?|tokens?|env)\b", re.IGNORECASE),
 )
+
+_AUTHORIZATION_BEARER = re.compile(
+    r"\bauthorization['\"]?[ \t]*[:=][ \t]*(?:['\"][ \t]*)?(?P<bearer>bearer[ \t]+[A-Za-z0-9._~+/-]+=*)",
+    re.IGNORECASE,
+)
+_FIELD_BEARER = re.compile(r"\bBearer[ \t]+[A-Za-z0-9._~+/-]+=*", re.IGNORECASE)
 
 _REDACTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -71,49 +77,49 @@ _REDACTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "aws_secret_key",
-        re.compile(r"(?i)\baws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{32,44}\b"),
+        re.compile(r"(?i)\baws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{32,}"),
     ),
     (
         "anthropic_api_key",
-        re.compile(r"\bsk-ant-[A-Za-z0-9_-]{16,128}\b"),
+        re.compile(r"\bsk-ant-[A-Za-z0-9_-]{16,}"),
     ),
     (
         "stripe_key",
-        re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,96}\b"),
+        re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"),
     ),
     (
         "openai_api_key",
-        re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,128}\b"),
+        re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}"),
     ),
     (
         "github_token",
-        re.compile(r"\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{20,96}\b|\bgithub_pat_[A-Za-z0-9_]{20,96}\b"),
+        re.compile(r"\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}"),
     ),
     (
         "google_api_key",
-        re.compile(r"\bAIza[0-9A-Za-z_-]{35,48}\b"),
+        re.compile(r"\bAIza[0-9A-Za-z_-]{35,}"),
     ),
     (
         "slack_token",
-        re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{16,96}\b"),
+        re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{16,}"),
     ),
     (
         "jwt_token",
-        re.compile(r"\beyJ[A-Za-z0-9_-]{6,256}\.eyJ[A-Za-z0-9_-]{6,256}\.[A-Za-z0-9_-]{8,256}\b"),
+        re.compile(r"\beyJ[A-Za-z0-9_-]{6,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{8,}"),
     ),
     (
         "bearer_token",
-        re.compile(r"\bBearer\s+(?=[A-Za-z0-9._~+/-]{16,256}\b)(?=.*\d)[A-Za-z0-9._~+/-]{16,256}\b"),
+        re.compile(r"\bBearer[ \t]+[A-Za-z0-9._~+/-]{16,}=*", re.IGNORECASE),
     ),
     (
         "database_uri_secret",
-        re.compile(r"\b(?:postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?|amqp)://[^:\s/@]+:[^@\s]+@[^\s\"']+"),
+        re.compile(r"\b(?:postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?|amqp)://"),
     ),
     (
         "generic_kv_secret",
         re.compile(
             r"(?i)\b(?:api_key|apikey|secret_key|client_secret|access_token|auth_token|password|passwd)"
-            r"\s*[:=]\s*['\"]?[A-Za-z0-9._~+/=-]{12,128}['\"]?"
+            r"\s*[:=]\s*['\"]?[A-Za-z0-9._~+/=-]{12,}['\"]?"
         ),
     ),
     (
@@ -176,25 +182,46 @@ def _measure_depth(value: Any, limit: int) -> int:
         if depth > max_seen:
             max_seen = depth
         if isinstance(node, dict):
-            for v in node.values():
+            for k, v in node.items():
+                _validate_unicode_scalar(k)
                 if isinstance(v, (dict, list)):
                     stack.append((v, depth + 1))
+                elif isinstance(v, str):
+                    _validate_unicode_scalar(v)
         elif isinstance(node, list):
             for v in node:
                 if isinstance(v, (dict, list)):
                     stack.append((v, depth + 1))
+                elif isinstance(v, str):
+                    _validate_unicode_scalar(v)
+        elif isinstance(node, str):
+            _validate_unicode_scalar(node)
     return max_seen
+
+
+def _validate_unicode_scalar(value: str) -> None:
+    try:
+        value.encode("utf-8", errors="strict")
+    except UnicodeEncodeError as exc:
+        raise PayloadValidationError("Invalid Unicode scalar in JSON string", code="INVALID_UTF8") from exc
 
 
 def _reject_non_finite_constant(token: str) -> Any:
     raise PayloadValidationError(f"Non-RFC-8259 numeric constant rejected: {token}", code="NON_FINITE_NUMBER")
 
 
+def _parse_finite_float(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise PayloadValidationError("Non-finite float rejected", code="NON_FINITE_NUMBER")
+    return value
+
+
 def _no_duplicate_object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in pairs:
         if k in out:
-            raise PayloadValidationError(f"Duplicate JSON key rejected: {k}", code="DUPLICATE_JSON_KEY")
+            raise PayloadValidationError("Duplicate JSON key rejected", code="DUPLICATE_JSON_KEY")
         out[k] = v
     return out
 
@@ -206,6 +233,21 @@ def parse_strict_json(
     max_depth: int = MAX_JSON_DEPTH,
 ) -> tuple[Any, int]:
     """Decode strict RFC-8259 JSON, rejecting pickle headers, NaN/Inf, duplicate keys, and excess depth."""
+    return _parse_json(raw, max_bytes=max_bytes, max_depth=max_depth, reject_unsafe_payloads=True)
+
+
+def parse_json_envelope(raw: bytes, *, max_bytes: int, max_depth: int) -> tuple[Any, int]:
+    """Validate transport JSON without interpreting diagnostic strings as event payloads."""
+    return _parse_json(raw, max_bytes=max_bytes, max_depth=max_depth, reject_unsafe_payloads=False)
+
+
+def _parse_json(
+    raw: bytes | str,
+    *,
+    max_bytes: int,
+    max_depth: int,
+    reject_unsafe_payloads: bool,
+) -> tuple[Any, int]:
     raw_bytes = raw.encode("utf-8", errors="surrogatepass") if isinstance(raw, str) else raw
     if len(raw_bytes) == 0:
         raise PayloadValidationError("Empty event payload rejected", code="EMPTY_PAYLOAD")
@@ -214,9 +256,10 @@ def parse_strict_json(
             f"Event payload exceeds {max_bytes} byte limit", code="PAYLOAD_TOO_LARGE"
         )
 
-    for sig in _PICKLE_OPCODES:
-        if sig in raw_bytes[:128] or (sig.startswith(b"!!") and sig in raw_bytes):
-            raise PayloadValidationError("Unsafe pickle/YAML deserialization payload rejected", code="PICKLE_REJECTED")
+    if reject_unsafe_payloads:
+        for sig in _PICKLE_OPCODES:
+            if sig in raw_bytes[:128] or (sig.startswith(b"!!") and sig in raw_bytes):
+                raise PayloadValidationError("Unsafe pickle/YAML deserialization payload rejected", code="PICKLE_REJECTED")
 
     if raw_bytes.startswith(b"\xef\xbb\xbf") or raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
         raise PayloadValidationError("Byte-order mark rejected under strict RFC-8259 admission", code="BOM_REJECTED")
@@ -236,6 +279,7 @@ def parse_strict_json(
             text,
             strict=True,
             parse_constant=_reject_non_finite_constant,
+            parse_float=_parse_finite_float,
             object_pairs_hook=_no_duplicate_object_pairs,
         )
     except PayloadValidationError:
@@ -247,17 +291,32 @@ def parse_strict_json(
         ) from exc
     except json.JSONDecodeError as exc:
         raise PayloadValidationError(f"Malformed RFC-8259 JSON rejected: {exc.msg}", code="MALFORMED_JSON") from exc
+    except ValueError as exc:
+        raise PayloadValidationError("JSON numeric value exceeds parser limits", code="MALFORMED_JSON") from exc
 
-    # Ensure no NaN/Inf slipped through
     depth = _measure_depth(parsed, max_depth)
-    if isinstance(parsed, float) and not math.isfinite(parsed):
-        raise PayloadValidationError("Non-finite float rejected", code="NON_FINITE_NUMBER")
     return parsed, depth
 
 
 def detect_prompt_injection(text: str) -> bool:
     """Detect indirect prompt-injection or tool-hijack markers in untrusted event payloads."""
     return any(pattern.search(text) is not None for pattern in _INJECTION_PATTERNS)
+
+
+def _parsed_has_prompt_injection(value: Any) -> bool:
+    """Inspect decoded JSON strings so escaped line breaks retain their meaning."""
+    pending = [value]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, str):
+            if detect_prompt_injection(node):
+                return True
+        elif isinstance(node, dict):
+            pending.extend(node.keys())
+            pending.extend(node.values())
+        elif isinstance(node, list):
+            pending.extend(node)
+    return False
 
 
 def evaluate_payload_gate(
@@ -282,7 +341,7 @@ def evaluate_payload_gate(
         )
 
     serialized = json.dumps(parsed, ensure_ascii=False)
-    injected = detect_prompt_injection(serialized)
+    injected = detect_prompt_injection(serialized) or _parsed_has_prompt_injection(parsed)
     if injected:
         return PayloadGateDecision(
             accepted=False,
@@ -307,26 +366,49 @@ def evaluate_payload_gate(
 
 def redact_edge_text(text: str) -> RedactionResult:
     """Redact all 15 OOD credential and PII classes with exact full-span replacements."""
+    return _redact_edge_text(text, authorization_context=False)
+
+
+def _redact_edge_text(text: str, *, authorization_context: bool) -> RedactionResult:
     if len(text.encode("utf-8", errors="replace")) > MAX_PAYLOAD_BYTES:
         raise SecurityRedactionError("Redaction input exceeds maximum allowed payload bytes")
 
     candidates: list[tuple[int, int, str]] = []
+    for match in _AUTHORIZATION_BEARER.finditer(text):
+        start, end = match.span("bearer")
+        candidates.append((start, end, "bearer_token"))
+    if authorization_context:
+        for match in _FIELD_BEARER.finditer(text):
+            start, end = match.span()
+            candidates.append((start, end, "bearer_token"))
     for rule_class, pattern in _REDACTION_RULES:
+        if rule_class == "database_uri_secret":
+            candidates.extend(_database_uri_spans(text, pattern))
+            continue
         for match in pattern.finditer(text):
+            if rule_class == "bearer_token":
+                token = match.group().split(None, 1)[1]
+                # A long ordinary word after "Bearer" is ambiguous. Preserve it
+                # unless the candidate has a digit, symbol, or mixed case.
+                if token.isalpha() and (token.islower() or token.isupper()):
+                    continue
             start, end = match.span()
             if end > start:
                 candidates.append((start, end, rule_class))
 
-    # Resolve overlapping spans: earlier start wins, then longer span wins
+    # Merge overlaps so the tail of a longer, overlapping secret cannot leak.
     candidates.sort(key=lambda item: (item[0], -(item[1] - item[0])))
-    accepted_spans: list[RedactionSpan] = []
-    cursor = 0
+    merged: list[tuple[int, int, str]] = []
     for start, end, rule_class in candidates:
-        if start < cursor:
-            continue
-        replacement = f"[REDACTED:{rule_class}]"
-        accepted_spans.append(RedactionSpan(rule_class=rule_class, start=start, end=end, replacement=replacement))
-        cursor = end
+        if merged and start < merged[-1][1]:
+            prev_start, prev_end, prev_class = merged[-1]
+            merged[-1] = (prev_start, max(prev_end, end), prev_class)
+        else:
+            merged.append((start, end, rule_class))
+    accepted_spans = [
+        RedactionSpan(rule_class=rule_class, start=start, end=end, replacement=f"[REDACTED:{rule_class}]")
+        for start, end, rule_class in merged
+    ]
 
     if not accepted_spans:
         return RedactionResult(redacted_text=text, redacted_count=0, classes_hit=(), spans=())
@@ -348,25 +430,70 @@ def redact_edge_text(text: str) -> RedactionResult:
     )
 
 
+def _database_uri_spans(text: str, pattern: re.Pattern[str]) -> list[tuple[int, int, str]]:
+    """Find credential-bearing DB URIs with three forward-only cursors.
+
+    Repeated scheme prefixes inside an unterminated password must not cause
+    the remaining input to be rescanned for every prefix.
+    """
+    spans: list[tuple[int, int, str]] = []
+    size = len(text)
+    user_end = password_end = host_end = 0
+    for match in pattern.finditer(text):
+        user_start = match.end()
+        user_end = max(user_end, user_start)
+        while user_end < size and text[user_end] not in ":/@" and not text[user_end].isspace():
+            user_end += 1
+        if user_end in (user_start, size) or text[user_end] != ":":
+            continue
+        password_start = user_end + 1
+        password_end = max(password_end, password_start)
+        while password_end < size and text[password_end] != "@" and not text[password_end].isspace():
+            password_end += 1
+        if password_end in (password_start, size) or text[password_end] != "@":
+            continue
+        host_start = password_end + 1
+        host_end = max(host_end, host_start)
+        while host_end < size and text[host_end] not in "\"'" and not text[host_end].isspace():
+            host_end += 1
+        if host_end > host_start:
+            spans.append((match.start(), host_end, "database_uri_secret"))
+    return spans
+
+
 def redact_json_value(value: Any) -> tuple[Any, int]:
     """Recursively redact strings inside a parsed JSON structure."""
+    return _redact_json_value(value, authorization_context=False)
+
+
+def _redact_json_value(value: Any, *, authorization_context: bool) -> tuple[Any, int]:
     total = 0
     if isinstance(value, str):
-        res = redact_edge_text(value)
+        res = _redact_edge_text(value, authorization_context=authorization_context)
         return res.redacted_text, res.redacted_count
     if isinstance(value, list):
         out_list: list[Any] = []
         for item in value:
-            cleaned, cnt = redact_json_value(item)
+            cleaned, cnt = _redact_json_value(item, authorization_context=authorization_context)
             out_list.append(cleaned)
             total += cnt
         return out_list, total
     if isinstance(value, dict):
         out_dict: dict[str, Any] = {}
+        next_suffix: dict[str, int] = {}
         for k, v in value.items():
-            cleaned_v, cnt = redact_json_value(v)
-            out_dict[str(k)] = cleaned_v
-            total += cnt
+            key_result = redact_edge_text(str(k))
+            cleaned_key = key_result.redacted_text
+            key_candidate = cleaned_key
+            if key_candidate in out_dict:
+                suffix = next_suffix.get(cleaned_key, 1)
+                while f"{cleaned_key}#{suffix}" in out_dict:
+                    suffix += 1
+                key_candidate = f"{cleaned_key}#{suffix}"
+                next_suffix[cleaned_key] = suffix + 1
+            cleaned_v, cnt = _redact_json_value(v, authorization_context=str(k).casefold() == "authorization")
+            out_dict[key_candidate] = cleaned_v
+            total += cnt + key_result.redacted_count
         return out_dict, total
     return value, 0
 

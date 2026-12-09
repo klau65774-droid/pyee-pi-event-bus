@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,7 +64,7 @@ def run_burst_thermal_simulation(cfg: BurstSimulationConfig) -> dict[str, Any]:
     for i in range(steps):
         frac = i / max(1, steps - 1)
         temp_c = round(cfg.start_temp_c + (cfg.end_temp_c - cfg.start_temp_c) * frac, 2)
-        ram_mb = round(min(float(cfg.max_ai_ram_mb - 24), cfg.baseline_ai_ram_mb + i * 28.0), 2)
+        ram_mb = round(cfg.baseline_ai_ram_mb + i * 28.0, 2)
         lane: EventLane = "critical" if i % 4 == 0 else ("inference" if i % 4 == 1 else "telemetry")
         topic = "safety.estop" if lane == "critical" else ("ai.infer" if lane == "inference" else "sensor.stream")
         if lane == "critical":
@@ -106,7 +108,7 @@ def run_burst_thermal_simulation(cfg: BurstSimulationConfig) -> dict[str, Any]:
 
 
 def run_interleaved_wal_journal_benchmark(cfg: WalJournalConfig) -> dict[str, Any]:
-    """Run real SQLite WAL synchronous=FULL crash-recovery & clean parity simulation."""
+    """Recover committed SQLite WAL rows after abrupt process exit, not physical power loss."""
     batch = max(4, min(200, cfg.batch_size))
     crash_at = max(1, min(batch - 1, cfg.crash_after_n))
     events: list[tuple[str, str, str, EventLane, str]] = []
@@ -129,28 +131,42 @@ def run_interleaved_wal_journal_benchmark(cfg: WalJournalConfig) -> dict[str, An
             for k, _, _, _, _ in w_clean.fetch_pending():
                 w_clean.mark_dispatched(k)
             clean_fp = w_clean.fetch_dispatched_fingerprint()
-            clean_counts = w_clean.status_counts()
         finally:
             w_clean.close()
 
-        # 2. Crash-recovery run (persist all to WAL before power-loss, dispatch crash_at, close abruptly, recover)
-        w_pre = DurableEventJournalWAL(crash_db)
-        try:
-            for k, eid, topic, lane, payload in events:
-                w_pre.enqueue(idempotency_key=k, event_id=eid, topic=topic, lane=lane, payload_json=payload)
-            # Duplicate re-enqueue attempts must be deduplicated by idempotency_key
-            dedup_rejected = 0
-            for k, eid, topic, lane, payload in events[: cfg.duplicate_replay_attempts]:
-                if not w_pre.enqueue(idempotency_key=k, event_id=eid, topic=topic, lane=lane, payload_json=payload):
-                    dedup_rejected += 1
-            for k, _, _, _, _ in w_pre.fetch_pending()[:crash_at]:
-                w_pre.mark_dispatched(k)
-        finally:
-            w_pre.close()
+        # The writer commits rows, then exits without closing its SQLite connection.
+        # This exercises process-crash recovery, not power-loss durability of hardware.
+        writer = """
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from pi_event_bus.bus_runtime import DurableEventJournalWAL
+events = json.loads(sys.stdin.read())
+journal = DurableEventJournalWAL(Path(sys.argv[2]))
+for key, event_id, topic, lane, payload in events:
+    journal.enqueue(idempotency_key=key, event_id=event_id, topic=topic, lane=lane, payload_json=payload)
+for key, _, _, _, _ in journal.fetch_pending()[:int(sys.argv[3])]:
+    journal.mark_dispatched(key)
+os._exit(37)
+"""
+        child = subprocess.run(  # noqa: S603
+            [sys.executable, "-B", "-c", writer, str(Path(__file__).resolve().parents[1]), str(crash_db), str(crash_at)],
+            input=json.dumps(events),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if child.returncode != 37:
+            raise RuntimeError("WAL crash writer did not exit at the expected interruption point")
 
         # Re-open post-brownout WAL database and recover pending rows
         w_post = DurableEventJournalWAL(crash_db)
         try:
+            dedup_rejected = 0
+            for k, eid, topic, lane, payload in events[: cfg.duplicate_replay_attempts]:
+                if not w_post.enqueue(idempotency_key=k, event_id=eid, topic=topic, lane=lane, payload_json=payload):
+                    dedup_rejected += 1
             pending_after_crash = w_post.fetch_pending()
             recovered_count = len(pending_after_crash)
             for k, _, _, _, _ in pending_after_crash:
@@ -179,12 +195,12 @@ def run_interleaved_wal_journal_benchmark(cfg: WalJournalConfig) -> dict[str, An
             "journal_mode": "WAL",
             "recovered_after_crash": recovered_count,
             "survived_events": guard_survived,
-            "lost_events": 0,
+            "lost_events": max(0, batch - guard_survived),
             "dedup_rejected": dedup_rejected,
             "survival_pct": round((guard_survived / batch) * 100.0, 2),
             "clean_parity_match": parity_match,
             "clean_fingerprint": clean_fp,
             "crash_fingerprint": crash_fp,
-            "status_counts": clean_counts,
+            "status_counts": crash_counts,
         },
     }

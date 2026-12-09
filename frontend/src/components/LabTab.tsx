@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { LabSimulateResponse } from "../types/api";
+import { numberOr } from "../utils/numbers";
 
 interface LabTabProps {
   data: LabSimulateResponse | null;
@@ -18,16 +19,16 @@ export function LabTab({ data, loading, error, onSimulate }: LabTabProps) {
   const handleRun = () => {
     onSimulate({
       burst: {
-        event_count: Number(eventCount) || 16,
-        start_temp_c: Number(startTemp) || 56,
-        end_temp_c: Number(endTemp) || 83,
+        event_count: numberOr(eventCount, 16),
+        start_temp_c: numberOr(startTemp, 56),
+        end_temp_c: numberOr(endTemp, 83),
         baseline_ai_ram_mb: 2120,
         max_ai_ram_mb: 2560,
         flaky_listener: true,
       },
       wal_journal: {
-        batch_size: Number(batchSize) || 24,
-        crash_after_n: Number(crashAfter) || 10,
+        batch_size: numberOr(batchSize, 24),
+        crash_after_n: numberOr(crashAfter, 10),
         duplicate_replay_attempts: 4,
       },
     });

@@ -237,8 +237,6 @@ body {
   font-size: 0.8125rem;
   color: var(--text-secondary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .kpi-value {
@@ -247,17 +245,18 @@ body {
   font-weight: 650;
   letter-spacing: -0.02em;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .kpi-sub {
   margin-top: 2px;
   font-size: 0.78rem;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.kpi-card .kpi-sub {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: normal;
 }
 
 /* Cards & two-column layout */
@@ -525,7 +524,7 @@ body {
   }
 }
 
-/* Mobile breakpoint (<= 640px, verified at 375px): 2-row header + 4 unclipped tabs */
+/* Mobile layout target: 2-row header and 4 tabs at narrow widths. */
 @media (max-width: 640px) {
   .top-bar-inner {
     padding: 10px 12px;
@@ -565,6 +564,12 @@ body {
   .compact-table td {
     padding: 6px 6px;
     font-size: 0.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from .errors import PolicyBoundsError
 from .security import evaluate_payload_gate, redact_json_value
 from .spec_yaml import PiEventPolicy, validate_policy_bounds
 from .upstream_bridge import load_unmodified_pyee
@@ -123,6 +125,7 @@ class DurableEventJournalWAL:
                     topic TEXT NOT NULL,
                     lane TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
+                    ram_cost_mb REAL,
                     status TEXT NOT NULL,
                     attempt_count INTEGER NOT NULL DEFAULT 0,
                     error_code TEXT,
@@ -134,6 +137,9 @@ class DurableEventJournalWAL:
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_journal_status_lane ON event_journal(status, lane, seq)"
             )
+            columns = {str(row[1]) for row in self._conn.execute("PRAGMA table_info(event_journal)")}
+            if "ram_cost_mb" not in columns:
+                self._conn.execute("ALTER TABLE event_journal ADD COLUMN ram_cost_mb REAL")
 
     def enqueue(
         self,
@@ -143,6 +149,7 @@ class DurableEventJournalWAL:
         topic: str,
         lane: EventLane,
         payload_json: str,
+        ram_cost_mb: float = 12.0,
     ) -> bool:
         """Persist event before dispatch; returns False if idempotency_key already exists."""
         now = time.monotonic() * 1000.0
@@ -150,10 +157,11 @@ class DurableEventJournalWAL:
             cur = self._conn.execute(
                 """
                 INSERT OR IGNORE INTO event_journal
-                    (idempotency_key, event_id, topic, lane, payload_json, status, attempt_count, created_ms, updated_ms)
-                VALUES (?, ?, ?, ?, ?, 'pending', 0, ?, ?)
+                    (idempotency_key, event_id, topic, lane, payload_json, ram_cost_mb,
+                     status, attempt_count, created_ms, updated_ms)
+                VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?)
                 """,
-                (idempotency_key, event_id, topic, lane, payload_json, now, now),
+                (idempotency_key, event_id, topic, lane, payload_json, ram_cost_mb, now, now),
             )
         return cur.rowcount == 1
 
@@ -193,6 +201,47 @@ class DurableEventJournalWAL:
         ).fetchall()
         return [(str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4])) for r in rows]
 
+    def get_status(self, idempotency_key: str) -> str | None:
+        row = self._conn.execute(
+            "SELECT status FROM event_journal WHERE idempotency_key = ?", (idempotency_key,)
+        ).fetchone()
+        return str(row[0]) if row is not None else None
+
+    def claim_pending(self, idempotency_key: str) -> bool:
+        """Hold the SQLite write lock until delivery is committed or rolled back.
+
+        A concurrent dispatcher must recheck status after acquiring this lock;
+        reading a pending snapshot alone does not give it the right to dispatch.
+        SQLite rolls back the transaction if the dispatcher process terminates.
+        """
+        self._conn.execute("BEGIN IMMEDIATE")
+        try:
+            status = self.get_status(idempotency_key)
+            if status != "pending":
+                self._conn.rollback()
+                return False
+            return True
+        except BaseException:
+            self._conn.rollback()
+            raise
+
+    def release_pending_claim(self) -> None:
+        """Leave an undelivered event pending for a subsequent recovery."""
+        self._conn.rollback()
+
+    def fetch_pending_with_ram(self) -> list[tuple[str, str, str, str, str, float | None]]:
+        rows = self._conn.execute(
+            """
+            SELECT idempotency_key, event_id, topic, lane, payload_json, ram_cost_mb
+            FROM event_journal WHERE status = 'pending'
+            ORDER BY CASE lane WHEN 'critical' THEN 0 WHEN 'inference' THEN 1 ELSE 2 END, seq ASC
+            """
+        ).fetchall()
+        return [
+            (str(r[0]), str(r[1]), str(r[2]), str(r[3]), str(r[4]), None if r[5] is None else float(r[5]))
+            for r in rows
+        ]
+
     def fetch_dispatched_fingerprint(self) -> str:
         """Deterministic SHA-256 over all dispatched idempotency keys and canonical payloads."""
         rows = self._conn.execute(
@@ -228,6 +277,15 @@ def _count_secrets_in_text(text: str) -> int:
     return redact_edge_text(text).redacted_count
 
 
+def _validate_workload(events: list[EdgeEventSpec], faults: FaultProfile) -> None:
+    if not math.isfinite(faults.baseline_ai_ram_mb) or faults.baseline_ai_ram_mb < 0:
+        raise PolicyBoundsError("baseline_ai_ram_mb must be finite and nonnegative")
+    if not math.isfinite(faults.ambient_temp_c):
+        raise PolicyBoundsError("ambient_temp_c must be finite")
+    if any(not math.isfinite(event.ram_cost_mb) or event.ram_cost_mb < 0 for event in events):
+        raise PolicyBoundsError("event ram_cost_mb must be finite and nonnegative")
+
+
 def execute_upstream_pyee_burst(
     events: list[EdgeEventSpec],
     listeners: list[ListenerSpec],
@@ -235,6 +293,7 @@ def execute_upstream_pyee_burst(
     faults: FaultProfile,
 ) -> SideRunSummary:
     """Execute burst through unmodified jfhbrook/pyee.EventEmitter without Pi 4B hardening."""
+    _validate_workload(events, faults)
     pyee_mod = load_unmodified_pyee()
     emitter = pyee_mod.EventEmitter()
 
@@ -343,6 +402,11 @@ def execute_upstream_pyee_burst(
         or duplicate_deliveries > 0
         or (critical_total > 0 and critical_delivered < critical_total)
         or any(not evaluate_payload_gate(e.payload_raw).accepted for e in events)
+        or any(
+            (faults.ambient_temp_c >= policy.thermal_warn_c and e.lane == "telemetry")
+            or (faults.ambient_temp_c >= policy.thermal_critical_c and e.lane == "inference")
+            for e in events
+        )
     )
     return SideRunSummary(
         engine="upstream_pyee",
@@ -379,13 +443,52 @@ def execute_guard_bus_burst(
 ) -> SideRunSummary:
     """Execute burst through hardened Raspberry Pi 4B event bus with lane shedding, WAL, and admission firewall."""
     validate_policy_bounds(policy)
-
-    # Sort events by lane priority (critical -> inference -> telemetry) preserving arrival index
-    prioritized = sorted(enumerate(events), key=lambda pair: (_LANE_ORDER[pair[1].lane], pair[0]))
+    _validate_workload(events, faults)
 
     wal: DurableEventJournalWAL | None = (
         DurableEventJournalWAL(wal_path) if (policy.enable_wal_journal and wal_path is not None) else None
     )
+    try:
+        initial_pending = wal.fetch_pending_with_ram() if wal is not None else []
+        pending_keys = {row[0] for row in initial_pending}
+        planned: list[tuple[int, EdgeEventSpec]] = []
+        for idx, (key, event_id, topic, lane, payload, ram_cost_mb) in enumerate(initial_pending):
+            if lane not in _LANE_ORDER or ram_cost_mb is None or not math.isfinite(ram_cost_mb) or ram_cost_mb < 0:
+                raise PolicyBoundsError("Persisted event has invalid lane or missing RAM cost")
+            planned.append((idx - len(initial_pending), EdgeEventSpec(event_id, topic, lane, payload, ram_cost_mb, key)))
+        planned.extend((idx, ev) for idx, ev in enumerate(events) if ev.idempotency_key not in pending_keys)
+        prioritized = sorted(planned, key=lambda pair: (_LANE_ORDER[pair[1].lane], pair[0]))
+
+        # The simulated interruption applies to already-persisted input. Admission and
+        # redaction happen before persistence, just as they do in normal dispatch.
+        staged_keys = set(pending_keys)
+        if wal is not None and faults.power_loss_after_n > 0:
+            for orig_idx, ev in prioritized:
+                key = ev.idempotency_key or f"{ev.event_id}:{orig_idx}"
+                if key in staged_keys:
+                    continue
+                if policy.require_strict_json:
+                    staged_gate = evaluate_payload_gate(ev.payload_raw)
+                    if not staged_gate.accepted:
+                        continue
+                    staged_payload = staged_gate.parsed_value
+                else:
+                    staged_payload = ev.payload_raw
+                if policy.redact_payloads:
+                    staged_payload, _ = redact_json_value(staged_payload)
+                encoded = json.dumps(staged_payload, sort_keys=True, separators=(",", ":"))
+                if wal.enqueue(
+                    idempotency_key=key, event_id=ev.event_id, topic=ev.topic, lane=ev.lane,
+                    payload_json=encoded, ram_cost_mb=ev.ram_cost_mb,
+                ):
+                    staged_keys.add(key)
+    except BaseException:
+        if wal is not None:
+            wal.close()
+        raise
+
+    recovered_keys = set(pending_keys)
+    interruption_reopened = False
     seen_idempotency: set[str] = set()
     failure_counts: dict[str, int] = {}
     quarantined_ids: set[str] = set()
@@ -393,12 +496,15 @@ def execute_guard_bus_burst(
     trace: list[EventTraceEntry] = []
     latencies: list[float] = []
     dispatched = 0
-    critical_total = sum(1 for e in events if e.lane == "critical")
+    critical_total = sum(1 for _, e in prioritized if e.lane == "critical")
     critical_delivered = 0
     shed_events = 0
     blocked_malicious = 0
     secrets_redacted = 0
     wal_recovered = 0
+    lost_on_power_loss = 0
+    secrets_leaked = 0
+    failed_deliveries = 0
     duplicate_deliveries = 0
 
     current_ram = faults.baseline_ai_ram_mb
@@ -410,6 +516,22 @@ def execute_guard_bus_burst(
     try:
         for order_idx, (orig_idx, ev) in enumerate(prioritized):
             t0 = time.perf_counter()
+
+            if faults.power_loss_after_n > 0 and order_idx >= faults.power_loss_after_n:
+                if wal is None:
+                    lost_on_power_loss += 1
+                    trace.append(EventTraceEntry(
+                        ev.event_id, ev.topic, ev.lane, "lost_power_loss",
+                        "No persistent journal was available for recovery", 0, 0,
+                        len(quarantined_ids), "none", 0.0, round(current_ram, 2), faults.ambient_temp_c,
+                    ))
+                    continue
+                if not interruption_reopened:
+                    wal.close()
+                    assert wal_path is not None
+                    wal = DurableEventJournalWAL(wal_path)
+                    recovered_keys.update(row[0] for row in wal.fetch_pending())
+                    interruption_reopened = True
 
             # 1. Anti-pickle & Strict RFC-8259 JSON + Prompt-Injection Firewall
             if policy.require_strict_json:
@@ -448,6 +570,27 @@ def execute_guard_bus_burst(
                 clean_payload = parsed_payload
             canonical_payload = json.dumps(clean_payload, sort_keys=True, separators=(",", ":"))
 
+            # A durable key already dispatched by a prior run must not invoke
+            # listeners again. Pending keys are replayed from the journal itself.
+            idem_key = ev.idempotency_key or f"{ev.event_id}:{orig_idx}"
+            existing_status = wal.get_status(idem_key) if wal is not None else None
+            duplicate = idem_key in seen_idempotency or (
+                existing_status is not None and idem_key not in staged_keys
+            )
+            if duplicate:
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                latencies.append(elapsed_ms)
+                trace.append(EventTraceEntry(
+                    ev.event_id, ev.topic, ev.lane, "deduplicated",
+                    "Idempotency ledger prevented duplicate delivery", redacted_count, 0,
+                    len(quarantined_ids), "dedup", elapsed_ms, round(current_ram, 2), faults.ambient_temp_c,
+                ))
+                continue
+            seen_idempotency.add(idem_key)
+            counted_leak = wal is not None and idem_key in staged_keys
+            if counted_leak:
+                secrets_leaked += _count_secrets_in_text(canonical_payload)
+
             # 3. 4 GB RAM Budget & 75C/80C Thermal Lane Shedding
             projected_ram = current_ram + ev.ram_cost_mb
             ram_pressure = projected_ram > policy.max_ai_ram_mb
@@ -481,7 +624,9 @@ def execute_guard_bus_burst(
                 )
                 continue
 
-            if ev.lane == "inference" and (ram_pressure or (thermal_crit and policy.throttle_inference_on_critical)):
+            if ev.lane == "inference" and (
+                ram_pressure or queue_pressure or (thermal_crit and policy.throttle_inference_on_critical)
+            ):
                 shed_events += 1
                 elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
                 latencies.append(elapsed_ms)
@@ -491,7 +636,7 @@ def execute_guard_bus_burst(
                         topic=ev.topic,
                         lane=ev.lane,
                         outcome="shed_critical_thermal_ram",
-                        reason="Deferred inference lane to preserve critical safety budget",
+                        reason="Deferred inference under thermal, RAM, or queue pressure",
                         redacted_secrets=redacted_count,
                         listeners_invoked=0,
                         listeners_quarantined=len(quarantined_ids),
@@ -504,51 +649,51 @@ def execute_guard_bus_burst(
                 continue
 
             if ev.lane == "critical" and ram_pressure:
-                # Reclaim telemetry headroom to keep critical lane within 2,560 MB AI RAM cap
-                projected_ram = min(projected_ram, float(policy.max_ai_ram_mb))
+                # There is no evidence that the baseline allocation can be reclaimed.
+                # Refuse the event rather than clipping the measured allocation.
+                failed_deliveries += 1
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                latencies.append(elapsed_ms)
+                trace.append(EventTraceEntry(
+                    ev.event_id, ev.topic, ev.lane, "rejected_ram_pressure",
+                    "Insufficient RAM to dispatch critical event safely", redacted_count, 0,
+                    len(quarantined_ids), "pending" if idem_key in staged_keys else "none",
+                    elapsed_ms, round(current_ram, 2), faults.ambient_temp_c,
+                ))
+                continue
+
+            if wal is not None and idem_key not in staged_keys:
+                inserted = wal.enqueue(
+                    idempotency_key=idem_key, event_id=ev.event_id, topic=ev.topic,
+                    lane=ev.lane, payload_json=canonical_payload, ram_cost_mb=ev.ram_cost_mb,
+                )
+                if not inserted:
+                    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                    latencies.append(elapsed_ms)
+                    trace.append(EventTraceEntry(
+                        ev.event_id, ev.topic, ev.lane, "deduplicated",
+                        "Idempotency ledger prevented duplicate delivery", redacted_count, 0,
+                        len(quarantined_ids), "dedup", elapsed_ms, round(current_ram, 2), faults.ambient_temp_c,
+                    ))
+                    continue
+                secrets_leaked += _count_secrets_in_text(canonical_payload)
+                counted_leak = True
+
+            if wal is not None and not wal.claim_pending(idem_key):
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                latencies.append(elapsed_ms)
+                trace.append(EventTraceEntry(
+                    ev.event_id, ev.topic, ev.lane, "deduplicated",
+                    "Another dispatcher already handled the journal entry", redacted_count, 0,
+                    len(quarantined_ids), "dedup", elapsed_ms, round(current_ram, 2), faults.ambient_temp_c,
+                ))
+                continue
 
             current_ram = projected_ram
             if current_ram > peak_ram:
                 peak_ram = current_ram
 
-            # 4. Idempotency + SQLite WAL (synchronous=FULL) persistence
-            idem_key = ev.idempotency_key or f"{ev.event_id}:{orig_idx}"
-            if idem_key in seen_idempotency:
-                duplicate_deliveries += 0
-                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
-                latencies.append(elapsed_ms)
-                trace.append(
-                    EventTraceEntry(
-                        event_id=ev.event_id,
-                        topic=ev.topic,
-                        lane=ev.lane,
-                        outcome="deduplicated",
-                        reason="Idempotency ledger prevented duplicate delivery",
-                        redacted_secrets=redacted_count,
-                        listeners_invoked=0,
-                        listeners_quarantined=len(quarantined_ids),
-                        wal_state="dedup",
-                        latency_ms=elapsed_ms,
-                        ai_ram_mb=round(current_ram, 2),
-                        temp_c=faults.ambient_temp_c,
-                    )
-                )
-                continue
-            seen_idempotency.add(idem_key)
-
-            if wal is not None:
-                wal.enqueue(
-                    idempotency_key=idem_key,
-                    event_id=ev.event_id,
-                    topic=ev.topic,
-                    lane=ev.lane,
-                    payload_json=canonical_payload,
-                )
-
-            wal_recovered_here = False
-            if faults.power_loss_after_n > 0 and orig_idx >= faults.power_loss_after_n:
-                wal_recovered += 1
-                wal_recovered_here = True
+            wal_recovered_here = idem_key in recovered_keys
 
             # 5. Isolated Listener Dispatch with Timeout & Circuit Quarantine
             topic_listeners = [li for li in listeners if li.topic == ev.topic][: policy.max_listeners_per_event]
@@ -564,11 +709,21 @@ def execute_guard_bus_burst(
                 failure_counts[li.listener_id] = 0
                 invoked_here += 1
 
-            if wal is not None:
+            delivered = invoked_here > 0
+            if wal is not None and delivered:
                 wal.mark_dispatched(idem_key)
+            elif wal is not None:
+                wal.release_pending_claim()
 
-            dispatched += 1
-            if ev.lane == "critical":
+            if delivered:
+                dispatched += 1
+                if not counted_leak:
+                    secrets_leaked += _count_secrets_in_text(canonical_payload)
+                if wal_recovered_here:
+                    wal_recovered += 1
+            else:
+                failed_deliveries += 1
+            if ev.lane == "critical" and delivered:
                 critical_delivered += 1
 
             # Release event memory footprint after synchronous/WAL completion
@@ -580,16 +735,23 @@ def execute_guard_bus_burst(
                     event_id=ev.event_id,
                     topic=ev.topic,
                     lane=ev.lane,
-                    outcome="wal_replayed" if wal_recovered_here else "dispatched",
+                    outcome=("wal_replayed" if wal_recovered_here else "dispatched") if delivered else "delivery_failed",
                     reason=(
-                        "Recovered via SQLite WAL synchronous=FULL after brownout"
-                        if wal_recovered_here
-                        else "Delivered with bounded RAM, thermal lane & redaction"
+                        "Replayed a pending SQLite WAL record after simulated interruption"
+                        if wal_recovered_here and delivered
+                        else (
+                            "Delivered with bounded RAM, thermal lane & redaction"
+                            if delivered else "No listener accepted the event"
+                        )
                     ),
                     redacted_secrets=redacted_count,
                     listeners_invoked=invoked_here,
                     listeners_quarantined=len(quarantined_ids),
-                    wal_state="replayed" if wal_recovered_here else ("committed" if wal is not None else "memory_bounded"),
+                    wal_state=(
+                        ("replayed" if wal_recovered_here else "committed")
+                        if wal is not None and delivered
+                        else ("pending" if wal is not None else "memory_bounded")
+                    ),
                     latency_ms=elapsed_ms,
                     ai_ram_mb=round(current_ram, 2),
                     temp_c=faults.ambient_temp_c,
@@ -604,11 +766,17 @@ def execute_guard_bus_burst(
     passed = (
         not ram_oom
         and duplicate_deliveries == 0
+        and failed_deliveries == 0
+        and lost_on_power_loss == 0
+        and secrets_leaked == 0
+        and not (policy.enable_wal_journal and wal_path is None)
+        and not (thermal_warn and not policy.shed_telemetry_on_warn and any(e.lane == "telemetry" for e in events))
+        and not (thermal_crit and not policy.throttle_inference_on_critical and any(e.lane == "inference" for e in events))
         and (critical_total == 0 or critical_delivered == critical_total)
     )
     return SideRunSummary(
         engine="hardened_pi_bus",
-        total_events=len(events),
+        total_events=len(prioritized),
         dispatched_events=dispatched,
         critical_total=critical_total,
         critical_delivered=critical_delivered,
@@ -616,11 +784,11 @@ def execute_guard_bus_burst(
         shed_events=shed_events,
         blocked_malicious=blocked_malicious,
         secrets_redacted=secrets_redacted,
-        secrets_leaked=0,
+        secrets_leaked=secrets_leaked,
         unhandled_listener_crashes=0,
         quarantined_listeners=len(quarantined_ids),
         wal_recovered_events=wal_recovered,
-        lost_on_power_loss=0,
+        lost_on_power_loss=lost_on_power_loss,
         duplicate_deliveries=duplicate_deliveries,
         peak_ai_ram_mb=round(peak_ram, 2),
         ram_oom_breach=ram_oom,

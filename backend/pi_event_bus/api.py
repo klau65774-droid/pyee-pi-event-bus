@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
@@ -12,12 +13,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .bus_runtime import EdgeEventSpec, EventLane, FaultProfile, ListenerSpec
 from .config import PiEventBusSettings, get_settings
-from .errors import PiEventBusError
+from .errors import PayloadValidationError, PiEventBusError
 from .lab_simulator import BurstSimulationConfig, WalJournalConfig
+from .security import parse_json_envelope
 from .service import (
     get_benchmarks_report,
     get_service_meta,
@@ -88,11 +91,11 @@ class ListenerSpecModel(BaseModel):
 
 
 class PolicyModel(BaseModel):
-    total_ram_mb: int = Field(default=4096, ge=512, le=32768)
+    total_ram_mb: int = Field(default=4096, ge=512, le=4096)
     os_reserve_mb: int = Field(default=1536, ge=256, le=8192)
-    max_ai_ram_mb: int = Field(default=2560, ge=256, le=24576)
-    thermal_warn_c: float = Field(default=75.0, ge=45.0, le=95.0)
-    thermal_critical_c: float = Field(default=80.0, ge=50.0, le=100.0)
+    max_ai_ram_mb: int = Field(default=2560, ge=256, le=2560)
+    thermal_warn_c: float = Field(default=75.0, ge=45.0, le=75.0)
+    thermal_critical_c: float = Field(default=80.0, ge=50.0, le=80.0)
     max_queue_depth: int = Field(default=512, ge=1, le=8192)
     max_listeners_per_event: int = Field(default=32, ge=1, le=256)
     listener_timeout_ms: float = Field(default=50.0, gt=0.0, le=5000.0)
@@ -207,7 +210,7 @@ class BurstSimulationInput(BaseModel):
     start_temp_c: float = Field(default=56.0, ge=20.0, le=95.0)
     end_temp_c: float = Field(default=83.0, ge=25.0, le=105.0)
     baseline_ai_ram_mb: float = Field(default=2120.0, ge=128.0, le=4096.0)
-    max_ai_ram_mb: int = Field(default=2560, ge=256, le=4096)
+    max_ai_ram_mb: int = Field(default=2560, ge=256, le=2560)
     flaky_listener: bool = True
 
 
@@ -332,54 +335,65 @@ class BenchmarksResponse(BaseModel):
     tier3_wal_and_redaction: dict[str, Any]
 
 
-class _BodyTooLargeError(Exception):
-    pass
-
-
 class RequestGuardMiddleware:
     """ASGI middleware enforcing X-Request-Id and streaming request body size cap."""
 
-    def __init__(self, app: ASGIApp, max_request_bytes: int) -> None:
+    def __init__(self, app: ASGIApp, max_request_bytes: int, max_json_depth: int, cors_origins: list[str]) -> None:
         self.app = app
         self.max_request_bytes = max_request_bytes
+        self.max_json_depth = max_json_depth
+        self.cors_origins = set(cors_origins)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
-        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        raw_headers = [(k.lower(), v) for k, v in scope.get("headers", [])]
+        headers = dict(raw_headers)
         raw_req_id = headers.get(b"x-request-id", b"").decode("ascii", errors="ignore").strip()
-        request_id = raw_req_id if raw_req_id and len(raw_req_id) <= 64 else uuid.uuid4().hex[:16]
+        request_id = raw_req_id if re.fullmatch(r"[A-Za-z0-9._-]{1,64}", raw_req_id) else uuid.uuid4().hex[:16]
         scope.setdefault("state", {})["request_id"] = request_id
+        origin = headers.get(b"origin", b"").decode("latin-1")
+        preflight = scope.get("method") == "OPTIONS" and b"access-control-request-method" in headers and bool(origin)
+        started = False
+        replacing_preflight = False
 
         async def _send_json_error(status_code: int, code: str, message: str) -> None:
             payload = json.dumps(
                 {"error": {"code": code, "message": message, "request_id": request_id}}
             ).encode("utf-8")
+            response_headers = [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(payload)).encode("ascii")),
+                (b"x-request-id", request_id.encode("ascii")),
+            ]
+            if origin in self.cors_origins:
+                response_headers.extend([
+                    (b"access-control-allow-origin", origin.encode("latin-1")),
+                    (b"access-control-expose-headers", b"X-Request-Id"),
+                    (b"vary", b"Origin"),
+                ])
             await send(
                 {
                     "type": "http.response.start",
                     "status": status_code,
-                    "headers": [
-                        (b"content-type", b"application/json"),
-                        (b"content-length", str(len(payload)).encode("ascii")),
-                        (b"x-request-id", request_id.encode("ascii")),
-                    ],
+                    "headers": response_headers,
                 }
             )
             await send({"type": "http.response.body", "body": payload})
 
-        raw_cl = headers.get(b"content-length")
+        content_lengths = [value for name, value in raw_headers if name == b"content-length"]
+        if len(content_lengths) > 1 or (content_lengths and b"transfer-encoding" in headers):
+            await _send_json_error(400, "INVALID_CONTENT_LENGTH", "Ambiguous request body length")
+            return
+        raw_cl = content_lengths[0] if content_lengths else None
+        content_len: int | None = None
         if raw_cl is not None:
-            try:
-                content_len = int(raw_cl.decode("ascii"))
-            except ValueError:
+            if not raw_cl or len(raw_cl) > 20 or not raw_cl.isdigit():
                 await _send_json_error(400, "INVALID_CONTENT_LENGTH", "Malformed Content-Length header")
                 return
-            if content_len < 0:
-                await _send_json_error(400, "INVALID_CONTENT_LENGTH", "Negative Content-Length header")
-                return
+            content_len = int(raw_cl)
             if content_len > self.max_request_bytes:
                 await _send_json_error(
                     413,
@@ -388,33 +402,67 @@ class RequestGuardMiddleware:
                 )
                 return
 
-        seen_bytes = 0
+        # Consume and count the stream before invoking FastAPI: exceptions raised from
+        # receive() inside its body parser otherwise become a generic 400 response.
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                await _send_json_error(400, "INVALID_REQUEST_BODY", "Malformed request body stream")
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > self.max_request_bytes:
+                await _send_json_error(413, "PAYLOAD_TOO_LARGE", f"Request body exceeds {self.max_request_bytes} byte limit")
+                return
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+        if content_len is not None and content_len != len(body):
+            await _send_json_error(400, "INVALID_CONTENT_LENGTH", "Request body length does not match Content-Length")
+            return
+        media_type = headers.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
+        is_json = media_type in (b"", b"application/json") or (
+            media_type.startswith(b"application/") and media_type.endswith(b"+json")
+        )
+        if body and is_json:
+            try:
+                parse_json_envelope(bytes(body), max_bytes=self.max_request_bytes, max_depth=self.max_json_depth)
+            except PayloadValidationError as exc:
+                await _send_json_error(400, exc.code, "Request body failed strict JSON validation")
+                return
+        delivered = False
 
         async def _guarded_receive() -> Message:
-            nonlocal seen_bytes
-            message = await receive()
-            if message["type"] == "http.request":
-                seen_bytes += len(message.get("body", b""))
-                if seen_bytes > self.max_request_bytes:
-                    raise _BodyTooLargeError()
-            return message
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return await receive()
 
         async def _tagged_send(message: Message) -> None:
+            nonlocal started, replacing_preflight
+            if replacing_preflight:
+                return
             if message["type"] == "http.response.start":
+                started = True
+                if preflight and message["status"] >= 400:
+                    replacing_preflight = True
+                    await _send_json_error(message["status"], "CORS_PREFLIGHT_REJECTED", "CORS preflight rejected")
+                    return
                 resp_headers = list(message.get("headers", []))
-                if not any(k.lower() == b"x-request-id" for k, _ in resp_headers):
-                    resp_headers.append((b"x-request-id", request_id.encode("ascii")))
+                resp_headers = [(k, v) for k, v in resp_headers if k.lower() != b"x-request-id"]
+                resp_headers.append((b"x-request-id", request_id.encode("ascii")))
                 message = {**message, "headers": resp_headers}
             await send(message)
 
         try:
             await self.app(scope, _guarded_receive, _tagged_send)
-        except _BodyTooLargeError:
-            await _send_json_error(
-                413,
-                "PAYLOAD_TOO_LARGE",
-                f"Streaming request body exceeds {self.max_request_bytes} byte limit",
-            )
+        except Exception:
+            if started:
+                raise
+            await _send_json_error(500, "INTERNAL_SERVER_ERROR", "Internal service error")
 
 
 def _req_id(request: Request) -> str:
@@ -438,7 +486,12 @@ def create_app(settings: PiEventBusSettings | None = None) -> FastAPI:
         allow_headers=["Content-Type", "X-Request-Id"],
         expose_headers=["X-Request-Id"],
     )
-    app.add_middleware(RequestGuardMiddleware, max_request_bytes=cfg.max_request_bytes)
+    app.add_middleware(
+        RequestGuardMiddleware,
+        max_request_bytes=cfg.max_request_bytes,
+        max_json_depth=cfg.max_json_depth,
+        cors_origins=cfg.cors_origins,
+    )
 
     @app.exception_handler(PiEventBusError)
     async def _domain_err_handler(request: Request, exc: PiEventBusError) -> JSONResponse:
@@ -458,6 +511,14 @@ def create_app(settings: PiEventBusSettings | None = None) -> FastAPI:
                     "request_id": _req_id(request),
                 }
             },
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_err_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            headers=exc.headers,
+            content={"error": {"code": "HTTP_ERROR", "message": "Request could not be served", "request_id": _req_id(request)}},
         )
 
     @app.exception_handler(Exception)
