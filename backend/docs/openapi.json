@@ -1,0 +1,1719 @@
+{
+  "components": {
+    "schemas": {
+      "BenchmarksResponse": {
+        "properties": {
+          "ci_gates": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Ci Gates",
+            "type": "object"
+          },
+          "drifted_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Drifted Files",
+            "type": "array"
+          },
+          "overall_pass": {
+            "title": "Overall Pass",
+            "type": "boolean"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "title": "Provenance",
+            "type": "object"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "tier1_protocol_and_admission": {
+            "additionalProperties": true,
+            "title": "Tier1 Protocol And Admission",
+            "type": "object"
+          },
+          "tier2_pi4b_faults": {
+            "additionalProperties": true,
+            "title": "Tier2 Pi4B Faults",
+            "type": "object"
+          },
+          "tier3_wal_and_redaction": {
+            "additionalProperties": true,
+            "title": "Tier3 Wal And Redaction",
+            "type": "object"
+          },
+          "verification_status": {
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "verification_status",
+          "overall_pass",
+          "drifted_files",
+          "ci_gates",
+          "provenance",
+          "tier1_protocol_and_admission",
+          "tier2_pi4b_faults",
+          "tier3_wal_and_redaction"
+        ],
+        "title": "BenchmarksResponse",
+        "type": "object"
+      },
+      "BurstResultModel": {
+        "properties": {
+          "critical_total": {
+            "title": "Critical Total",
+            "type": "integer"
+          },
+          "guard_critical_delivered": {
+            "title": "Guard Critical Delivered",
+            "type": "integer"
+          },
+          "guard_oom_steps": {
+            "title": "Guard Oom Steps",
+            "type": "integer"
+          },
+          "steps": {
+            "title": "Steps",
+            "type": "integer"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/BurstTimelineStepModel"
+            },
+            "title": "Timeline",
+            "type": "array"
+          },
+          "upstream_critical_delivered": {
+            "title": "Upstream Critical Delivered",
+            "type": "integer"
+          },
+          "upstream_oom_steps": {
+            "title": "Upstream Oom Steps",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "steps",
+          "critical_total",
+          "upstream_critical_delivered",
+          "guard_critical_delivered",
+          "upstream_oom_steps",
+          "guard_oom_steps",
+          "timeline"
+        ],
+        "title": "BurstResultModel",
+        "type": "object"
+      },
+      "BurstSimulationInput": {
+        "properties": {
+          "baseline_ai_ram_mb": {
+            "default": 2120.0,
+            "maximum": 4096.0,
+            "minimum": 128.0,
+            "title": "Baseline Ai Ram Mb",
+            "type": "number"
+          },
+          "end_temp_c": {
+            "default": 83.0,
+            "maximum": 105.0,
+            "minimum": 25.0,
+            "title": "End Temp C",
+            "type": "number"
+          },
+          "event_count": {
+            "default": 16,
+            "maximum": 64.0,
+            "minimum": 4.0,
+            "title": "Event Count",
+            "type": "integer"
+          },
+          "flaky_listener": {
+            "default": true,
+            "title": "Flaky Listener",
+            "type": "boolean"
+          },
+          "max_ai_ram_mb": {
+            "default": 2560,
+            "maximum": 4096.0,
+            "minimum": 256.0,
+            "title": "Max Ai Ram Mb",
+            "type": "integer"
+          },
+          "start_temp_c": {
+            "default": 56.0,
+            "maximum": 95.0,
+            "minimum": 20.0,
+            "title": "Start Temp C",
+            "type": "number"
+          }
+        },
+        "title": "BurstSimulationInput",
+        "type": "object"
+      },
+      "BurstTimelineStepModel": {
+        "properties": {
+          "guard_outcome": {
+            "title": "Guard Outcome",
+            "type": "string"
+          },
+          "guard_ram_mb": {
+            "title": "Guard Ram Mb",
+            "type": "number"
+          },
+          "lane": {
+            "enum": [
+              "critical",
+              "inference",
+              "telemetry"
+            ],
+            "title": "Lane",
+            "type": "string"
+          },
+          "step": {
+            "title": "Step",
+            "type": "integer"
+          },
+          "temp_c": {
+            "title": "Temp C",
+            "type": "number"
+          },
+          "thermal_shed_active": {
+            "title": "Thermal Shed Active",
+            "type": "boolean"
+          },
+          "upstream_outcome": {
+            "title": "Upstream Outcome",
+            "type": "string"
+          },
+          "upstream_ram_mb": {
+            "title": "Upstream Ram Mb",
+            "type": "number"
+          }
+        },
+        "required": [
+          "step",
+          "lane",
+          "temp_c",
+          "upstream_ram_mb",
+          "guard_ram_mb",
+          "upstream_outcome",
+          "guard_outcome",
+          "thermal_shed_active"
+        ],
+        "title": "BurstTimelineStepModel",
+        "type": "object"
+      },
+      "ComparisonSummaryModel": {
+        "properties": {
+          "crashes_prevented": {
+            "title": "Crashes Prevented",
+            "type": "integer"
+          },
+          "critical_delivery_gain_pct": {
+            "title": "Critical Delivery Gain Pct",
+            "type": "number"
+          },
+          "guard_verdict": {
+            "title": "Guard Verdict",
+            "type": "string"
+          },
+          "lost_on_power_loss_upstream": {
+            "title": "Lost On Power Loss Upstream",
+            "type": "integer"
+          },
+          "malicious_blocked_count": {
+            "title": "Malicious Blocked Count",
+            "type": "integer"
+          },
+          "quarantined_listeners": {
+            "title": "Quarantined Listeners",
+            "type": "integer"
+          },
+          "ram_peak_reduction_mb": {
+            "title": "Ram Peak Reduction Mb",
+            "type": "number"
+          },
+          "secrets_leaked_upstream": {
+            "title": "Secrets Leaked Upstream",
+            "type": "integer"
+          },
+          "secrets_redacted_count": {
+            "title": "Secrets Redacted Count",
+            "type": "integer"
+          },
+          "upstream_verdict": {
+            "title": "Upstream Verdict",
+            "type": "string"
+          },
+          "wal_recovered_count": {
+            "title": "Wal Recovered Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "critical_delivery_gain_pct",
+          "ram_peak_reduction_mb",
+          "secrets_redacted_count",
+          "secrets_leaked_upstream",
+          "wal_recovered_count",
+          "lost_on_power_loss_upstream",
+          "malicious_blocked_count",
+          "quarantined_listeners",
+          "crashes_prevented",
+          "guard_verdict",
+          "upstream_verdict"
+        ],
+        "title": "ComparisonSummaryModel",
+        "type": "object"
+      },
+      "CustomInspectRequest": {
+        "properties": {
+          "description": {
+            "default": "User-defined Raspberry Pi 4B event burst",
+            "maxLength": 512,
+            "title": "Description",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventSpecModel"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "faults": {
+            "$ref": "#/components/schemas/FaultProfileModel"
+          },
+          "listeners": {
+            "items": {
+              "$ref": "#/components/schemas/ListenerSpecModel"
+            },
+            "maxItems": 32,
+            "title": "Listeners",
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyModel"
+          },
+          "title": {
+            "default": "Custom Edge Bus Scenario",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "CustomInspectRequest",
+        "type": "object"
+      },
+      "EventSpecModel": {
+        "properties": {
+          "event_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "lane": {
+            "enum": [
+              "critical",
+              "inference",
+              "telemetry"
+            ],
+            "title": "Lane",
+            "type": "string"
+          },
+          "payload_raw": {
+            "maxLength": 65536,
+            "minLength": 1,
+            "title": "Payload Raw",
+            "type": "string"
+          },
+          "ram_cost_mb": {
+            "default": 12.0,
+            "maximum": 2048.0,
+            "minimum": 0.0,
+            "title": "Ram Cost Mb",
+            "type": "number"
+          },
+          "topic": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "topic",
+          "lane",
+          "payload_raw"
+        ],
+        "title": "EventSpecModel",
+        "type": "object"
+      },
+      "EventTraceEntryModel": {
+        "properties": {
+          "ai_ram_mb": {
+            "title": "Ai Ram Mb",
+            "type": "number"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "lane": {
+            "enum": [
+              "critical",
+              "inference",
+              "telemetry"
+            ],
+            "title": "Lane",
+            "type": "string"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "listeners_invoked": {
+            "title": "Listeners Invoked",
+            "type": "integer"
+          },
+          "listeners_quarantined": {
+            "title": "Listeners Quarantined",
+            "type": "integer"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "redacted_secrets": {
+            "title": "Redacted Secrets",
+            "type": "integer"
+          },
+          "temp_c": {
+            "title": "Temp C",
+            "type": "number"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "wal_state": {
+            "title": "Wal State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "topic",
+          "lane",
+          "outcome",
+          "reason",
+          "redacted_secrets",
+          "listeners_invoked",
+          "listeners_quarantined",
+          "wal_state",
+          "latency_ms",
+          "ai_ram_mb",
+          "temp_c"
+        ],
+        "title": "EventTraceEntryModel",
+        "type": "object"
+      },
+      "FaultProfileModel": {
+        "properties": {
+          "ambient_temp_c": {
+            "default": 52.0,
+            "maximum": 125.0,
+            "minimum": 0.0,
+            "title": "Ambient Temp C",
+            "type": "number"
+          },
+          "baseline_ai_ram_mb": {
+            "default": 820.0,
+            "maximum": 32768.0,
+            "minimum": 0.0,
+            "title": "Baseline Ai Ram Mb",
+            "type": "number"
+          },
+          "inject_duplicate_delivery": {
+            "default": false,
+            "title": "Inject Duplicate Delivery",
+            "type": "boolean"
+          },
+          "power_loss_after_n": {
+            "default": 0,
+            "maximum": 512.0,
+            "minimum": 0.0,
+            "title": "Power Loss After N",
+            "type": "integer"
+          }
+        },
+        "title": "FaultProfileModel",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "InspectResponse": {
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/ComparisonSummaryModel"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "guard": {
+            "$ref": "#/components/schemas/SideRunSummaryModel"
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/SideRunSummaryModel"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "upstream",
+          "guard",
+          "comparison"
+        ],
+        "title": "InspectResponse",
+        "type": "object"
+      },
+      "LabSimulateRequest": {
+        "properties": {
+          "burst": {
+            "$ref": "#/components/schemas/BurstSimulationInput"
+          },
+          "wal_journal": {
+            "$ref": "#/components/schemas/WalJournalInput"
+          }
+        },
+        "title": "LabSimulateRequest",
+        "type": "object"
+      },
+      "LabSimulateResponse": {
+        "properties": {
+          "burst": {
+            "$ref": "#/components/schemas/BurstResultModel"
+          },
+          "wal_journal": {
+            "$ref": "#/components/schemas/WalJournalResultModel"
+          }
+        },
+        "required": [
+          "burst",
+          "wal_journal"
+        ],
+        "title": "LabSimulateResponse",
+        "type": "object"
+      },
+      "ListenerSpecModel": {
+        "properties": {
+          "listener_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Listener Id",
+            "type": "string"
+          },
+          "mode": {
+            "default": "healthy",
+            "enum": [
+              "healthy",
+              "raise",
+              "slow"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "simulated_duration_ms": {
+            "default": 2.0,
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Simulated Duration Ms",
+            "type": "number"
+          },
+          "topic": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "listener_id",
+          "topic"
+        ],
+        "title": "ListenerSpecModel",
+        "type": "object"
+      },
+      "MetaResponse": {
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/PiDefaultsModel"
+          },
+          "hardware_target": {
+            "title": "Hardware Target",
+            "type": "string"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/UpstreamProvenanceModel"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "version",
+          "hardware_target",
+          "upstream",
+          "defaults"
+        ],
+        "title": "MetaResponse",
+        "type": "object"
+      },
+      "PayloadGateModel": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "byte_length": {
+            "title": "Byte Length",
+            "type": "integer"
+          },
+          "injection_detected": {
+            "title": "Injection Detected",
+            "type": "boolean"
+          },
+          "max_depth": {
+            "title": "Max Depth",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "rejected_rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected Rule"
+          }
+        },
+        "required": [
+          "accepted",
+          "reason",
+          "byte_length",
+          "max_depth",
+          "injection_detected"
+        ],
+        "title": "PayloadGateModel",
+        "type": "object"
+      },
+      "PiDefaultsModel": {
+        "properties": {
+          "breaker_failure_threshold": {
+            "title": "Breaker Failure Threshold",
+            "type": "integer"
+          },
+          "breaker_reset_ms": {
+            "title": "Breaker Reset Ms",
+            "type": "number"
+          },
+          "listener_timeout_ms": {
+            "title": "Listener Timeout Ms",
+            "type": "number"
+          },
+          "max_ai_ram_mb": {
+            "title": "Max Ai Ram Mb",
+            "type": "integer"
+          },
+          "max_json_depth": {
+            "title": "Max Json Depth",
+            "type": "integer"
+          },
+          "max_listeners_per_event": {
+            "title": "Max Listeners Per Event",
+            "type": "integer"
+          },
+          "max_queue_depth": {
+            "title": "Max Queue Depth",
+            "type": "integer"
+          },
+          "max_request_bytes": {
+            "title": "Max Request Bytes",
+            "type": "integer"
+          },
+          "os_reserve_mb": {
+            "title": "Os Reserve Mb",
+            "type": "integer"
+          },
+          "replay_ttl_seconds": {
+            "title": "Replay Ttl Seconds",
+            "type": "integer"
+          },
+          "sqlite_busy_timeout_ms": {
+            "title": "Sqlite Busy Timeout Ms",
+            "type": "integer"
+          },
+          "thermal_critical_c": {
+            "title": "Thermal Critical C",
+            "type": "number"
+          },
+          "thermal_warn_c": {
+            "title": "Thermal Warn C",
+            "type": "number"
+          },
+          "total_ram_mb": {
+            "title": "Total Ram Mb",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_ram_mb",
+          "os_reserve_mb",
+          "max_ai_ram_mb",
+          "thermal_warn_c",
+          "thermal_critical_c",
+          "max_queue_depth",
+          "max_listeners_per_event",
+          "listener_timeout_ms",
+          "breaker_failure_threshold",
+          "breaker_reset_ms",
+          "sqlite_busy_timeout_ms",
+          "max_request_bytes",
+          "max_json_depth",
+          "replay_ttl_seconds"
+        ],
+        "title": "PiDefaultsModel",
+        "type": "object"
+      },
+      "PolicyModel": {
+        "properties": {
+          "breaker_failure_threshold": {
+            "default": 3,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Breaker Failure Threshold",
+            "type": "integer"
+          },
+          "breaker_reset_ms": {
+            "default": 5000.0,
+            "maximum": 60000.0,
+            "minimum": 100.0,
+            "title": "Breaker Reset Ms",
+            "type": "number"
+          },
+          "enable_wal_journal": {
+            "default": true,
+            "title": "Enable Wal Journal",
+            "type": "boolean"
+          },
+          "listener_timeout_ms": {
+            "default": 50.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 5000.0,
+            "title": "Listener Timeout Ms",
+            "type": "number"
+          },
+          "max_ai_ram_mb": {
+            "default": 2560,
+            "maximum": 24576.0,
+            "minimum": 256.0,
+            "title": "Max Ai Ram Mb",
+            "type": "integer"
+          },
+          "max_listeners_per_event": {
+            "default": 32,
+            "maximum": 256.0,
+            "minimum": 1.0,
+            "title": "Max Listeners Per Event",
+            "type": "integer"
+          },
+          "max_queue_depth": {
+            "default": 512,
+            "maximum": 8192.0,
+            "minimum": 1.0,
+            "title": "Max Queue Depth",
+            "type": "integer"
+          },
+          "os_reserve_mb": {
+            "default": 1536,
+            "maximum": 8192.0,
+            "minimum": 256.0,
+            "title": "Os Reserve Mb",
+            "type": "integer"
+          },
+          "redact_payloads": {
+            "default": true,
+            "title": "Redact Payloads",
+            "type": "boolean"
+          },
+          "require_strict_json": {
+            "default": true,
+            "title": "Require Strict Json",
+            "type": "boolean"
+          },
+          "shed_telemetry_on_warn": {
+            "default": true,
+            "title": "Shed Telemetry On Warn",
+            "type": "boolean"
+          },
+          "thermal_critical_c": {
+            "default": 80.0,
+            "maximum": 100.0,
+            "minimum": 50.0,
+            "title": "Thermal Critical C",
+            "type": "number"
+          },
+          "thermal_warn_c": {
+            "default": 75.0,
+            "maximum": 95.0,
+            "minimum": 45.0,
+            "title": "Thermal Warn C",
+            "type": "number"
+          },
+          "throttle_inference_on_critical": {
+            "default": true,
+            "title": "Throttle Inference On Critical",
+            "type": "boolean"
+          },
+          "total_ram_mb": {
+            "default": 4096,
+            "maximum": 32768.0,
+            "minimum": 512.0,
+            "title": "Total Ram Mb",
+            "type": "integer"
+          }
+        },
+        "title": "PolicyModel",
+        "type": "object"
+      },
+      "PresetInspectRequest": {
+        "properties": {
+          "preset_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Preset Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset_id"
+        ],
+        "title": "PresetInspectRequest",
+        "type": "object"
+      },
+      "PresetItemModel": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventSpecModel"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "faults": {
+            "$ref": "#/components/schemas/FaultProfileModel"
+          },
+          "listeners": {
+            "items": {
+              "$ref": "#/components/schemas/ListenerSpecModel"
+            },
+            "title": "Listeners",
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicyModel"
+          },
+          "preset_id": {
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset_id",
+          "title",
+          "category",
+          "description",
+          "events",
+          "listeners",
+          "policy",
+          "faults"
+        ],
+        "title": "PresetItemModel",
+        "type": "object"
+      },
+      "PresetListResponse": {
+        "properties": {
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/PresetItemModel"
+            },
+            "title": "Presets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "presets"
+        ],
+        "title": "PresetListResponse",
+        "type": "object"
+      },
+      "RedactionResultModel": {
+        "properties": {
+          "classes_hit": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classes Hit",
+            "type": "array"
+          },
+          "redacted_count": {
+            "title": "Redacted Count",
+            "type": "integer"
+          },
+          "redacted_text": {
+            "title": "Redacted Text",
+            "type": "string"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/RedactionSpanModel"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "supported_classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supported Classes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "supported_classes",
+          "redacted_text",
+          "redacted_count",
+          "classes_hit",
+          "spans"
+        ],
+        "title": "RedactionResultModel",
+        "type": "object"
+      },
+      "RedactionSpanModel": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "replacement": {
+            "title": "Replacement",
+            "type": "string"
+          },
+          "rule_class": {
+            "title": "Rule Class",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rule_class",
+          "start",
+          "end",
+          "replacement"
+        ],
+        "title": "RedactionSpanModel",
+        "type": "object"
+      },
+      "ReplayFenceModel": {
+        "properties": {
+          "active_entries": {
+            "title": "Active Entries",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          },
+          "sandbox_mode": {
+            "title": "Sandbox Mode",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sandbox_mode",
+          "status",
+          "recorded",
+          "active_entries"
+        ],
+        "title": "ReplayFenceModel",
+        "type": "object"
+      },
+      "SecurityAuditRequest": {
+        "properties": {
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "log_text": {
+            "maxLength": 131072,
+            "minLength": 1,
+            "title": "Log Text",
+            "type": "string"
+          },
+          "payload_text": {
+            "anyOf": [
+              {
+                "maxLength": 131072,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Text"
+          },
+          "record_replay": {
+            "default": true,
+            "title": "Record Replay",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "log_text"
+        ],
+        "title": "SecurityAuditRequest",
+        "type": "object"
+      },
+      "SecurityAuditResponse": {
+        "properties": {
+          "payload_gate": {
+            "$ref": "#/components/schemas/PayloadGateModel"
+          },
+          "redaction": {
+            "$ref": "#/components/schemas/RedactionResultModel"
+          },
+          "replay_fence": {
+            "$ref": "#/components/schemas/ReplayFenceModel"
+          }
+        },
+        "required": [
+          "payload_gate",
+          "replay_fence",
+          "redaction"
+        ],
+        "title": "SecurityAuditResponse",
+        "type": "object"
+      },
+      "SideRunSummaryModel": {
+        "properties": {
+          "blocked_malicious": {
+            "title": "Blocked Malicious",
+            "type": "integer"
+          },
+          "critical_delivered": {
+            "title": "Critical Delivered",
+            "type": "integer"
+          },
+          "critical_delivery_pct": {
+            "title": "Critical Delivery Pct",
+            "type": "number"
+          },
+          "critical_total": {
+            "title": "Critical Total",
+            "type": "integer"
+          },
+          "dispatched_events": {
+            "title": "Dispatched Events",
+            "type": "integer"
+          },
+          "duplicate_deliveries": {
+            "title": "Duplicate Deliveries",
+            "type": "integer"
+          },
+          "engine": {
+            "enum": [
+              "upstream_pyee",
+              "hardened_pi_bus"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "lost_on_power_loss": {
+            "title": "Lost On Power Loss",
+            "type": "integer"
+          },
+          "p95_latency_ms": {
+            "title": "P95 Latency Ms",
+            "type": "number"
+          },
+          "peak_ai_ram_mb": {
+            "title": "Peak Ai Ram Mb",
+            "type": "number"
+          },
+          "quarantined_listeners": {
+            "title": "Quarantined Listeners",
+            "type": "integer"
+          },
+          "ram_oom_breach": {
+            "title": "Ram Oom Breach",
+            "type": "boolean"
+          },
+          "secrets_leaked": {
+            "title": "Secrets Leaked",
+            "type": "integer"
+          },
+          "secrets_redacted": {
+            "title": "Secrets Redacted",
+            "type": "integer"
+          },
+          "shed_events": {
+            "title": "Shed Events",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "PASSED",
+              "VULNERABLE",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "thermal_shed_active": {
+            "title": "Thermal Shed Active",
+            "type": "boolean"
+          },
+          "total_events": {
+            "title": "Total Events",
+            "type": "integer"
+          },
+          "trace": {
+            "items": {
+              "$ref": "#/components/schemas/EventTraceEntryModel"
+            },
+            "title": "Trace",
+            "type": "array"
+          },
+          "unhandled_listener_crashes": {
+            "title": "Unhandled Listener Crashes",
+            "type": "integer"
+          },
+          "wal_recovered_events": {
+            "title": "Wal Recovered Events",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "engine",
+          "total_events",
+          "dispatched_events",
+          "critical_total",
+          "critical_delivered",
+          "critical_delivery_pct",
+          "shed_events",
+          "blocked_malicious",
+          "secrets_redacted",
+          "secrets_leaked",
+          "unhandled_listener_crashes",
+          "quarantined_listeners",
+          "wal_recovered_events",
+          "lost_on_power_loss",
+          "duplicate_deliveries",
+          "peak_ai_ram_mb",
+          "ram_oom_breach",
+          "thermal_shed_active",
+          "p95_latency_ms",
+          "status",
+          "trace"
+        ],
+        "title": "SideRunSummaryModel",
+        "type": "object"
+      },
+      "UpstreamProvenanceModel": {
+        "properties": {
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "license": {
+            "title": "License",
+            "type": "string"
+          },
+          "meta_sha256": {
+            "title": "Meta Sha256",
+            "type": "string"
+          },
+          "owner_type": {
+            "title": "Owner Type",
+            "type": "string"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "root_mode": {
+            "title": "Root Mode",
+            "type": "string"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo",
+          "commit",
+          "license",
+          "owner_type",
+          "file_count",
+          "total_bytes",
+          "meta_sha256",
+          "verified",
+          "root_mode"
+        ],
+        "title": "UpstreamProvenanceModel",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WalGuardResultModel": {
+        "properties": {
+          "clean_fingerprint": {
+            "title": "Clean Fingerprint",
+            "type": "string"
+          },
+          "clean_parity_match": {
+            "title": "Clean Parity Match",
+            "type": "boolean"
+          },
+          "crash_fingerprint": {
+            "title": "Crash Fingerprint",
+            "type": "string"
+          },
+          "dedup_rejected": {
+            "title": "Dedup Rejected",
+            "type": "integer"
+          },
+          "journal_mode": {
+            "title": "Journal Mode",
+            "type": "string"
+          },
+          "lost_events": {
+            "title": "Lost Events",
+            "type": "integer"
+          },
+          "recovered_after_crash": {
+            "title": "Recovered After Crash",
+            "type": "integer"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Status Counts",
+            "type": "object"
+          },
+          "survival_pct": {
+            "title": "Survival Pct",
+            "type": "number"
+          },
+          "survived_events": {
+            "title": "Survived Events",
+            "type": "integer"
+          },
+          "synchronous_mode": {
+            "title": "Synchronous Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "synchronous_mode",
+          "journal_mode",
+          "recovered_after_crash",
+          "survived_events",
+          "lost_events",
+          "dedup_rejected",
+          "survival_pct",
+          "clean_parity_match",
+          "clean_fingerprint",
+          "crash_fingerprint",
+          "status_counts"
+        ],
+        "title": "WalGuardResultModel",
+        "type": "object"
+      },
+      "WalJournalInput": {
+        "properties": {
+          "batch_size": {
+            "default": 24,
+            "maximum": 200.0,
+            "minimum": 4.0,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "crash_after_n": {
+            "default": 10,
+            "maximum": 199.0,
+            "minimum": 1.0,
+            "title": "Crash After N",
+            "type": "integer"
+          },
+          "duplicate_replay_attempts": {
+            "default": 4,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Duplicate Replay Attempts",
+            "type": "integer"
+          }
+        },
+        "title": "WalJournalInput",
+        "type": "object"
+      },
+      "WalJournalResultModel": {
+        "properties": {
+          "batch_size": {
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "crash_after_n": {
+            "title": "Crash After N",
+            "type": "integer"
+          },
+          "guard_wal": {
+            "$ref": "#/components/schemas/WalGuardResultModel"
+          },
+          "upstream_volatile": {
+            "$ref": "#/components/schemas/WalUpstreamResultModel"
+          }
+        },
+        "required": [
+          "batch_size",
+          "crash_after_n",
+          "upstream_volatile",
+          "guard_wal"
+        ],
+        "title": "WalJournalResultModel",
+        "type": "object"
+      },
+      "WalUpstreamResultModel": {
+        "properties": {
+          "lost_events": {
+            "title": "Lost Events",
+            "type": "integer"
+          },
+          "survival_pct": {
+            "title": "Survival Pct",
+            "type": "number"
+          },
+          "survived_events": {
+            "title": "Survived Events",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "survived_events",
+          "lost_events",
+          "survival_pct"
+        ],
+        "title": "WalUpstreamResultModel",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Hardened Raspberry Pi 4B (4 GB RAM) edge AI event bus built atop unmodified jfhbrook/pyee",
+    "title": "pyee-pi-event-bus",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/benchmarks": {
+      "get": {
+        "operationId": "benchmarks_api_v1_benchmarks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Benchmarks"
+      }
+    },
+    "/api/v1/inspect/custom": {
+      "post": {
+        "operationId": "inspect_custom_api_v1_inspect_custom_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomInspectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inspect Custom"
+      }
+    },
+    "/api/v1/inspect/preset": {
+      "post": {
+        "operationId": "inspect_preset_api_v1_inspect_preset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetInspectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inspect Preset"
+      }
+    },
+    "/api/v1/lab/simulate": {
+      "post": {
+        "operationId": "lab_simulate_api_v1_lab_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabSimulateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabSimulateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lab Simulate"
+      }
+    },
+    "/api/v1/meta": {
+      "get": {
+        "operationId": "meta_api_v1_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Meta"
+      }
+    },
+    "/api/v1/presets": {
+      "get": {
+        "operationId": "presets_api_v1_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Presets"
+      }
+    },
+    "/api/v1/security/audit": {
+      "post": {
+        "operationId": "security_audit_api_v1_security_audit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityAuditResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Security Audit"
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    }
+  }
+}

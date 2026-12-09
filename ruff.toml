@@ -1,0 +1,11 @@
+target-version = "py312"
+line-length = 128
+exclude = [
+  "backend/upstream_baseline",
+  ".venv",
+  "frontend",
+]
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101", "S311", "S608"]

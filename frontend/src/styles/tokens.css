@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+
+  --bg-canvas: light-dark(#f5f5f7, #000000);
+  --bg-surface: light-dark(#ffffff, #1c1c1e);
+  --bg-subtle: light-dark(#ececef, #2c2c2e);
+  --bg-header: light-dark(rgba(245, 245, 247, 0.82), rgba(28, 28, 30, 0.82));
+  --bg-glider: light-dark(#ffffff, #3a3a3c);
+
+  --text-primary: light-dark(#1d1d1f, #f5f5f7);
+  --text-secondary: light-dark(#636366, #98989d);
+  --hairline: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.12));
+  --hairline-strong: light-dark(rgba(0, 0, 0, 0.16), rgba(255, 255, 255, 0.22));
+
+  --accent: light-dark(#0066cc, #0a84ff);
+  --accent-tint: light-dark(rgba(0, 102, 204, 0.1), rgba(10, 132, 255, 0.18));
+
+  --ok: light-dark(#1e7e34, #30d158);
+  --ok-tint: light-dark(rgba(30, 126, 52, 0.1), rgba(48, 209, 88, 0.16));
+  --warn: light-dark(#a14d00, #ff9f0a);
+  --warn-tint: light-dark(rgba(161, 77, 0, 0.1), rgba(255, 159, 10, 0.16));
+  --danger: light-dark(#c62828, #ff453a);
+  --danger-tint: light-dark(rgba(198, 40, 40, 0.1), rgba(255, 69, 58, 0.16));
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-card: light-dark(0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.4));
+  --shadow-glider: light-dark(0 1px 2px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.5));
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

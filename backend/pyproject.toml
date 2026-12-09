@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyee-pi-event-bus"
+version = "0.1.0"
+description = "Memory-bounded, thermally adaptive, crash-durable & admission-firewalled Raspberry Pi 4B (4 GB RAM) edge AI event bus built atop unmodified jfhbrook/pyee"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.30.0",
+  "pydantic>=2.8.0",
+  "pydantic-settings>=2.4.0",
+  "PyYAML>=6.0.2",
+  "typing-extensions>=4.12.0",
+]
+
+[tool.hatch.build]
+include = [
+  "pi_event_bus/**/*.py",
+  "pi_event_bus/bundled_samples/*",
+  "upstream_baseline/**/*",
+  "LICENSE",
+  "README.md",
+]
+exclude = [
+  "**/__pycache__/**",
+  "**/*.pyc",
+  "**/*.pyo",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["pi_event_bus"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"upstream_baseline" = "pi_event_bus/_bundled_upstream"
+"LICENSE" = "pi_event_bus/_licenses/LICENSE"
+"upstream_baseline/LICENSE" = "pi_event_bus/_licenses/UPSTREAM_LICENSE"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+disallow_any_generics = true
+exclude = ["upstream_baseline"]

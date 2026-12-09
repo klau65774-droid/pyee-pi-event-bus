@@ -1,0 +1,9 @@
+{
+  "preset_id": "clean_sensor_parity",
+  "sample_event": {
+    "event_id": "ev-smoke-01",
+    "topic": "sensor.temp",
+    "lane": "telemetry",
+    "payload_raw": "{\"celsius\":24.6,\"zone\":\"soc\"}"
+  }
+}

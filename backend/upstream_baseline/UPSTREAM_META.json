@@ -1,0 +1,115 @@
+{
+  "excluded_optional_tests": [
+    "tests/test_trio.py",
+    "tests/test_twisted.py"
+  ],
+  "file_count": 20,
+  "files": {
+    "LICENSE": {
+      "bytes": 1080,
+      "git_blob_sha1": "67dd1292e49cd7c11f57cb6295b99072b867d407",
+      "sha256": "1ff556ca206b107f10e1c562ae454d3292e0296c3510eb90eb7f114caee32a66"
+    },
+    "README.md": {
+      "bytes": 722,
+      "git_blob_sha1": "6e15fbf33b20df9bf78b61e08d44fde09e0639ab",
+      "sha256": "c5152b0e66f1da760102359494772b3e4e268b289f8bc50857da99bb74276be1"
+    },
+    "pyee/__init__.py": {
+      "bytes": 717,
+      "git_blob_sha1": "f43faae0df59ce5f96b2b43945774b959964a3bc",
+      "sha256": "1d3b8d4f0169a22f6bad16dc74ae3befdc5f8c44c3eeb7a46594fd53aa23ec5c"
+    },
+    "pyee/asyncio.py": {
+      "bytes": 6514,
+      "git_blob_sha1": "39638c86626a50cfe4f31b24cfe2ad926b1eefe7",
+      "sha256": "a12614b6f90ef04cdcca1c12966a9c9ae1e4f7816e3aebd033f81c139204ef11"
+    },
+    "pyee/base.py": {
+      "bytes": 10867,
+      "git_blob_sha1": "5403ab70c1b87d1bb1356c019e8f68bffb6d8fef",
+      "sha256": "2853eaa3ef800daa7086f252e0bc970048c1268a1fd2cda261062f33d7b86fe3"
+    },
+    "pyee/cls.py": {
+      "bytes": 5253,
+      "git_blob_sha1": "3f839bead514255adcb364389a47c7662ac1530a",
+      "sha256": "1fc147645bbc3b92a6a0ce8fda9c7151ab89f409248562f98875503ddf99dcd6"
+    },
+    "pyee/executor.py": {
+      "bytes": 2828,
+      "git_blob_sha1": "89b22c483fdf0e6450b521171c852332326f4de6",
+      "sha256": "374bd8c8a797154956993e49c88e3da2b729bbb75f768086f59149112a994a0e"
+    },
+    "pyee/py.typed": {
+      "bytes": 0,
+      "git_blob_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pyee/trio.py": {
+      "bytes": 5651,
+      "git_blob_sha1": "e77a698985eed4cb9abd0fa65f2c7f42b1a9b2b6",
+      "sha256": "bf5d0199867db1b618fb3ca57032157c406e855e89b0bc809892a9c8c9b59aaf"
+    },
+    "pyee/twisted.py": {
+      "bytes": 2869,
+      "git_blob_sha1": "9a5e5c3be2b71836184d6fb330fc0816840519bb",
+      "sha256": "50d593d9fdca4089499177e3acd7e9fe696b9fb65d5dec32a2bf89ddacb64c77"
+    },
+    "pyee/uplift.py": {
+      "bytes": 7318,
+      "git_blob_sha1": "32a2b8d5bdbc87190db3be2bdfd92a9b34a010d7",
+      "sha256": "b20cd6368d0fde0283b84e173f2988f52f2b25bc175b16877ea746d9c548ccae"
+    },
+    "pyproject.toml": {
+      "bytes": 1692,
+      "git_blob_sha1": "7db92afaf30e8bd306e707d6caec54aa3c439273",
+      "sha256": "fcaa8eb8bfd3d67de6d2122afbe76006d5df439cb31981ca9f6aa2b781d8bbb0"
+    },
+    "tests/conftest.py": {
+      "bytes": 0,
+      "git_blob_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tests/test_asyncio.py": {
+      "bytes": 9400,
+      "git_blob_sha1": "5f59c88cd6614eb0a872aed2bd1b333be63883a6",
+      "sha256": "48df50ce81be357668546d88fe1350189df1e9cb70f25b1e6d6ff2c3864c26e1"
+    },
+    "tests/test_cls.py": {
+      "bytes": 7080,
+      "git_blob_sha1": "b0f55cb84a8363fc26f592f49620cac357cf403f",
+      "sha256": "9f69ce9eb6f3f7cdc0872060e7cf4cd9658854eedc6a9fa2d2f7b63251cc674c"
+    },
+    "tests/test_executor.py": {
+      "bytes": 3141,
+      "git_blob_sha1": "43ffdc98896e3261ff96485b5e3ae2565d3d023f",
+      "sha256": "af3ed43df74955fc94eb283292b2cf945c8060e76e7c1f0911581ba99bec8e3b"
+    },
+    "tests/test_sync.py": {
+      "bytes": 8416,
+      "git_blob_sha1": "b86235894e20af960e7e5ea9a26a2e2627f33321",
+      "sha256": "159e52c0587219d26e71b721dac144782d8f0e22f65fa070a7acb1aa81469b9f"
+    },
+    "tests/test_trio.py": {
+      "bytes": 6212,
+      "git_blob_sha1": "ad536052dc2cbf3de809957a3d3d60abbb85a831",
+      "sha256": "a65dd9851f5e9c647937ea54cfbcce9a795e7f7e8618af34177b7ab73ee5c9a0"
+    },
+    "tests/test_twisted.py": {
+      "bytes": 2982,
+      "git_blob_sha1": "f901a6ab34eab8538fab74768567b8d858a57a9b",
+      "sha256": "2a0fff523930a363c2cac1df8b09225d8f245312fb2cc96e7c3f75382f6f4659"
+    },
+    "tests/test_uplift.py": {
+      "bytes": 6294,
+      "git_blob_sha1": "7b23a63e03a94c3cd337e4bcef807c75aa6c224e",
+      "sha256": "27f2cf7537411de42a2b1a6fadcf04d45bc65b799d8978341f074ad1b9b97c97"
+    }
+  },
+  "meta_sha256": "75c50edbe481e417f0a3f2eec390739103d8caec82cf307d9d1c757cbf15a9b0",
+  "total_bytes": 89036,
+  "upstream_commit": "3ce201ace9dd09955e77b7c8d3267428a25395fe",
+  "upstream_license": "MIT",
+  "upstream_owner_type": "User",
+  "upstream_repo": "https://github.com/jfhbrook/pyee"
+}
